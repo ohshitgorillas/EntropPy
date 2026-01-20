@@ -479,7 +479,7 @@ def test_build_typo_lifecycle_does_not_collect_ranking_info() -> None:
 @pytest.mark.slow
 def test_conflicts_logged_during_iteration_1_have_iteration_1(tmp_path: Path) -> None:
     """Test that conflicts logged during iteration 1 have iteration=1.
-    
+
     This test will FAIL if:
     - Conflicts have iteration=0 (logged before start_iteration)
     - Conflicts have iteration=None (iteration not set)
@@ -531,7 +531,7 @@ def test_conflicts_logged_during_iteration_1_have_iteration_1(tmp_path: Path) ->
 @pytest.mark.slow
 def test_conflicts_logged_during_iteration_2_have_iteration_2(tmp_path: Path) -> None:
     """Test that conflicts logged during iteration 2 have iteration=2.
-    
+
     This test verifies that if the solver runs 2 iterations and conflicts are logged,
     those conflicts have the correct iteration number. If conflicts exist but have
     wrong iteration numbers, this test will fail.
@@ -621,7 +621,7 @@ def test_no_conflicts_have_iteration_none_during_execution(tmp_path: Path) -> No
 @pytest.mark.slow
 def test_max_conflict_iteration_does_not_exceed_solver_iterations(tmp_path: Path) -> None:
     """Test that max conflict iteration does not exceed solver iterations.
-    
+
     This test will fail if conflicts are logged with iteration numbers that exceed
     the actual number of iterations the solver ran, indicating a bug in iteration tracking.
     """
@@ -655,7 +655,7 @@ def test_max_conflict_iteration_does_not_exceed_solver_iterations(tmp_path: Path
 @pytest.mark.slow
 def test_conflict_iterations_are_sequential(tmp_path: Path) -> None:
     """Test that conflict iterations are sequential (1, 2, 3, ...).
-    
+
     This test will fail if conflicts have iteration numbers outside the valid range
     [1, solver_result.iterations], indicating a bug in iteration tracking.
     """
@@ -679,18 +679,18 @@ def test_conflict_iterations_are_sequential(tmp_path: Path) -> None:
 
     conflict_iterations = sorted(set(c.iteration for c in conflicts_for_typo))
     expected_iterations = list(range(1, solver_result.iterations + 1))
-    
+
     # Check for invalid iterations (None, 0, or > solver iterations)
     invalid_iterations = [
         iter_num for iter_num in conflict_iterations
         if iter_num is None or iter_num < 1 or iter_num > solver_result.iterations
     ]
-    
+
     assert len(invalid_iterations) == 0, (
         f"Found conflicts with invalid iteration numbers: {invalid_iterations}. "
         f"All iterations should be in range [1, {solver_result.iterations}]"
     )
-    
+
     assert all(iter_num in expected_iterations for iter_num in conflict_iterations), (
         f"Conflict iterations {conflict_iterations} should be within "
         f"expected range {expected_iterations}"
