@@ -134,8 +134,7 @@ def test_log_debug_correction_stores_stage7_message_when_debug_messages_provided
         debug_messages=debug_messages,
     )
 
-    assert len(debug_messages) >= 1
-    assert "[Stage 7]" in debug_messages[0]
+    assert len(debug_messages) >= 1 and "[Stage 7]" in debug_messages[0]
 
 
 @pytest.mark.xfail(reason="Known bug - see DEBUG_REPORT_MISSING_INFORMATION.md")

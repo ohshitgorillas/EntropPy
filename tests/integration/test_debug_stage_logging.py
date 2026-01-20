@@ -81,21 +81,16 @@ def test_debug_logging_appears_in_stage(stage_num, log_type, tmp_path, log_captu
 
     log_text = log_capture.getvalue()
     if log_type == "word":
-        if stage_num == 7:
-            assert "[DEBUG WORD:" in log_text and f"[Stage {stage_num}]" in log_text, (
-                f"Expected debug word logging in Stage {stage_num}, but not found. "
-                f"Captured messages:\n{log_text[:log_limit]}"
-            )
-        else:
-            assert "[DEBUG WORD: 'the']" in log_text and f"[Stage {stage_num}]" in log_text, (
-                f"Expected debug word logging for 'the' in Stage {stage_num}, but not found. "
-                f"Captured messages:\n{log_text[:log_limit]}"
-            )
-    else:  # log_type == "typo"
-        assert "[DEBUG TYPO:" in log_text and f"[Stage {stage_num}]" in log_text, (
-            f"Expected debug typo logging in Stage {stage_num}, but not found. "
-            f"Captured messages:\n{log_text[:log_limit]}"
+        found = (
+            ("[DEBUG WORD:" in log_text and f"[Stage {stage_num}]" in log_text)
+            if stage_num == 7
+            else ("[DEBUG WORD: 'the']" in log_text and f"[Stage {stage_num}]" in log_text)
         )
+        msg = f"Expected debug word logging in Stage {stage_num}, but not found. Captured:\n{log_text[:log_limit]}"
+    else:
+        found = "[DEBUG TYPO:" in log_text and f"[Stage {stage_num}]" in log_text
+        msg = f"Expected debug typo logging in Stage {stage_num}, but not found. Captured:\n{log_text[:log_limit]}"
+    assert found, msg
 
 
 @pytest.mark.slow

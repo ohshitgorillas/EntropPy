@@ -472,8 +472,7 @@ def test_build_typo_lifecycle_does_not_collect_ranking_info() -> None:
     )
 
     # This SHOULD contain the ranking info (this will FAIL until bug is fixed)
-    assert len(lifecycle.stage7_events) >= 1
-    assert lifecycle.stage7_events[0].typo == "hte"
+    assert len(lifecycle.stage7_events) >= 1 and lifecycle.stage7_events[0].typo == "hte"
 
 
 @pytest.mark.slow
@@ -495,36 +494,22 @@ def test_conflicts_logged_during_iteration_1_have_iteration_1(tmp_path: Path) ->
 
     solver_result, state = _run_pipeline_to_stage_3_6(config)
 
-    # Verify solver actually ran 1 iteration
-    assert solver_result.iterations == 1, (
-        f"Expected solver to run 1 iteration, but it ran {solver_result.iterations}"
-    )
-
     conflicts_for_typo = [
         c for c in state.debug.platform_conflicts if c.typo == "hve"
     ]
-
-    # This test requires conflicts to exist - if none exist, we can't test iteration correctness
-    assert len(conflicts_for_typo) > 0, (
-        "No conflicts found for debug typo - cannot test iteration correctness"
-    )
-
-    # Check for specific bugs: iteration=0, iteration=None, or iteration != 1
     conflicts_with_wrong_iteration = [
         c for c in conflicts_for_typo
         if c.iteration is None or c.iteration != 1
     ]
-
-    assert len(conflicts_with_wrong_iteration) == 0, (
-        f"Found conflicts with wrong iteration numbers (expected 1): "
-        f"{[(c.typo, c.iteration) for c in conflicts_with_wrong_iteration]}. "
-        f"This indicates a bug in iteration tracking."
-    )
-
-    # Explicit check that all have iteration=1
-    assert all(c.iteration == 1 for c in conflicts_for_typo), (
-        f"All conflicts should have iteration=1, but found: "
-        f"{[c.iteration for c in conflicts_for_typo]}"
+    assert (
+        solver_result.iterations == 1
+        and len(conflicts_for_typo) > 0
+        and len(conflicts_with_wrong_iteration) == 0
+        and all(c.iteration == 1 for c in conflicts_for_typo)
+    ), (
+        f"Expected 1 solver iteration, conflicts for hve, and all with iteration=1; "
+        f"got iterations={solver_result.iterations}, n_conflicts={len(conflicts_for_typo)}, "
+        f"wrong={[(c.typo, c.iteration) for c in conflicts_with_wrong_iteration]}"
     )
 
 
@@ -546,31 +531,19 @@ def test_conflicts_logged_during_iteration_2_have_iteration_2(tmp_path: Path) ->
 
     solver_result, state = _run_pipeline_to_stage_3_6(config)
 
-    # Verify solver actually ran 2 iterations
-    assert solver_result.iterations == 2, (
-        f"Expected solver to run 2 iterations, but it ran {solver_result.iterations}"
-    )
-
-    # Check all conflicts - if any have iteration > 2 or < 1, that's a bug
     all_conflicts = state.debug.platform_conflicts
     invalid_iterations = [
         c for c in all_conflicts
         if c.iteration is None or c.iteration < 1 or c.iteration > solver_result.iterations
     ]
-
-    assert len(invalid_iterations) == 0, (
-        f"Found conflicts with invalid iteration numbers: "
-        f"{[(c.typo, c.iteration) for c in invalid_iterations]}"
-    )
-
-    # If conflicts exist in iteration 2, verify they all have iteration=2
-    conflicts_in_iteration_2 = [
-        c for c in all_conflicts if c.iteration == 2
-    ]
-
-    assert all(c.iteration == 2 for c in conflicts_in_iteration_2), (
-        f"All conflicts in iteration 2 should have iteration=2, but found: "
-        f"{[c.iteration for c in conflicts_in_iteration_2]}"
+    conflicts_in_iteration_2 = [c for c in all_conflicts if c.iteration == 2]
+    assert (
+        solver_result.iterations == 2
+        and len(invalid_iterations) == 0
+        and all(c.iteration == 2 for c in conflicts_in_iteration_2)
+    ), (
+        f"Expected 2 iterations, no invalid conflict iterations, and iter-2 conflicts correct; "
+        f"got iterations={solver_result.iterations}, invalid={[(c.typo, c.iteration) for c in invalid_iterations]}"
     )
 
 
@@ -638,17 +611,10 @@ def test_max_conflict_iteration_does_not_exceed_solver_iterations(tmp_path: Path
     conflicts_for_typo = [
         c for c in state.debug.platform_conflicts if c.typo == "hve"
     ]
-
-    # This will fail if no conflicts exist, which is fine - we need conflicts to test
-    assert len(conflicts_for_typo) > 0, (
-        "No conflicts found for debug typo - cannot test iteration correctness"
-    )
-
-    max_conflict_iteration = max(c.iteration for c in conflicts_for_typo)
-    assert max_conflict_iteration <= solver_result.iterations, (
-        f"Max conflict iteration ({max_conflict_iteration}) should not exceed "
-        f"solver iterations ({solver_result.iterations}). This indicates a bug where "
-        f"conflicts are logged with future iteration numbers."
+    max_conflict_iteration = max((c.iteration for c in conflicts_for_typo), default=0)
+    assert len(conflicts_for_typo) > 0 and max_conflict_iteration <= solver_result.iterations, (
+        f"Need conflicts for hve and max conflict iter ({max_conflict_iteration}) <= "
+        f"solver iterations ({solver_result.iterations})"
     )
 
 
@@ -672,26 +638,17 @@ def test_conflict_iterations_are_sequential(tmp_path: Path) -> None:
     conflicts_for_typo = [
         c for c in state.debug.platform_conflicts if c.typo == "hve"
     ]
-
-    assert len(conflicts_for_typo) > 0, (
-        "No conflicts found for debug typo - cannot test iteration correctness"
-    )
-
     conflict_iterations = sorted(set(c.iteration for c in conflicts_for_typo))
     expected_iterations = list(range(1, solver_result.iterations + 1))
-
-    # Check for invalid iterations (None, 0, or > solver iterations)
     invalid_iterations = [
         iter_num for iter_num in conflict_iterations
         if iter_num is None or iter_num < 1 or iter_num > solver_result.iterations
     ]
-
-    assert len(invalid_iterations) == 0, (
-        f"Found conflicts with invalid iteration numbers: {invalid_iterations}. "
-        f"All iterations should be in range [1, {solver_result.iterations}]"
-    )
-
-    assert all(iter_num in expected_iterations for iter_num in conflict_iterations), (
-        f"Conflict iterations {conflict_iterations} should be within "
-        f"expected range {expected_iterations}"
+    assert (
+        len(conflicts_for_typo) > 0
+        and len(invalid_iterations) == 0
+        and all(iter_num in expected_iterations for iter_num in conflict_iterations)
+    ), (
+        f"Need conflicts, no invalid iterations in [1,{solver_result.iterations}], "
+        f"and all in expected; got invalid={invalid_iterations}, conflict_iters={conflict_iterations}"
     )
