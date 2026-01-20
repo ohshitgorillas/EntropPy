@@ -2,7 +2,8 @@
 
 from typing import TYPE_CHECKING
 
-from entroppy.core import BoundaryType, generate_all_typos
+from entroppy.core.boundaries import BoundaryType
+from entroppy.core.typos import generate_all_typos
 from entroppy.matching import PatternMatcher
 from entroppy.utils.debug import is_debug_typo, is_debug_word
 from entroppy.utils.helpers import cached_word_frequency
@@ -55,18 +56,21 @@ def _would_drop_er_suffix(typo: str, word: str) -> bool:
     )
 
 
-def _would_drop_or_suffix(typo: str, word: str) -> bool:
-    """Check if typo would drop 'or' suffix."""
-    # Case 1: Typo ends in 'or' and is two chars longer
-    if len(typo) == len(word) + 2 and typo.endswith("or") and typo[:-2] == word:
-        return True
-    # Case 2: Typo ends in 'r' with 'o' as second-to-last, and is one char longer
-    return (
-        len(typo) == len(word) + 1
-        and typo.endswith("r")
-        and len(typo) >= 2
-        and typo[-2] == "o"
-        and typo[:-1] == word
+def _would_drop_y_suffix(typo: str, word: str) -> bool:
+    """Check if typo would drop 'y' suffix."""
+    return len(typo) == len(word) + 1 and typo.endswith("y") and typo[:-1] == word
+
+
+def _would_swap_d_and_s_at_end(typo: str, word: str) -> bool:
+    """Check if correction would swap final 'd' and 's' (same-length substitution).
+
+    Prevents conflating contractions in both directions: 'd = would/had (it'd, he'd),
+    's = is/has (it's, he's). Also blocks non-contraction cases (e.g. based<->bases).
+    """
+    if len(typo) != len(word) or typo[:-1] != word[:-1]:
+        return False
+    return (typo.endswith("d") and word.endswith("s")) or (
+        typo.endswith("s") and word.endswith("d")
     )
 
 
@@ -76,8 +80,8 @@ def _would_drop_valid_suffix(typo: str, word: str) -> bool:
     This guard prevents corrections that would drop legitimate suffixes like:
     - 's' (plural): keyboards -> keyboard
     - 'ed' (past tense): depreciated -> depreciate
-    - 'er' (comparative): typer -> type
-    - 'or' (agent noun): actor -> act
+    - 'er' (comparative): wider -> wide
+    - 'y' (adjective/adverb): bendy -> bend
 
     Args:
         typo: The typo string
@@ -94,7 +98,7 @@ def _would_drop_valid_suffix(typo: str, word: str) -> bool:
         _would_drop_s_suffix(typo, word)
         or _would_drop_ed_suffix(typo, word)
         or _would_drop_er_suffix(typo, word)
-        or _would_drop_or_suffix(typo, word)
+        or _would_drop_y_suffix(typo, word)
     )
 
 
@@ -134,6 +138,9 @@ def _should_filter_typo(
 
     if _would_drop_valid_suffix(typo, word):
         return True, "would drop a protected suffix"
+
+    if _would_swap_d_and_s_at_end(typo, word):
+        return True, "would replace 'd' with 's' or 's' with 'd' at word end"
 
     return False, None
 
