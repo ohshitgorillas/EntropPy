@@ -116,6 +116,7 @@ Not all generated typos are kept. Each typo is filtered if it:
 3. Is in the validation dictionary
 4. Is explicitly excluded
 5. Exceeds frequency threshold (too common, likely a real word)
+6. Would swap final 'd' and 's' at word end: same length, identical except for the last character, and (typo ends in `d` and word in `s`) or (typo ends in `s` and word in `d`). Avoids conflating `'d`/`'s` and patterns like `it'd`↔`it's`.
 
 Some typos map to multiple words - this is a **collision** that needs resolution in the next stage.
 
@@ -281,6 +282,35 @@ Patterns can also have collisions (multiple words for same pattern typo). These 
 ### Cross-Boundary Deduplication
 
 After pattern validation, if a pattern's (typo, word) pair already exists as a direct correction (even with different boundary), the pattern is rejected and the direct corrections that would have been replaced by the pattern are restored to the final corrections list. This is a separate step from pattern validation that ensures patterns don't duplicate existing direct corrections.
+
+### Debug Pattern Matching
+
+When debug typos are specified (via `--debug-typos`), EntropPy filters which patterns are logged and included in debug reports. The filtering logic ensures that only patterns **actually related** to the debug typo are included, preventing unrelated patterns from cluttering debug output.
+
+**Matching Algorithm:**
+
+A pattern is considered related to a debug typo if:
+
+1. **Pattern name match**: The debug typo appears in the pattern's typo name (e.g., debug typo "teh" matches pattern "teh → the")
+2. **Target word match**: The debug typo's target word (corrected word) appears in any of the pattern's corrected words (occurrence words)
+
+**Key Principle**: The algorithm checks if the debug typo's **corrected form** appears in the pattern's **corrected words**, not whether the debug typo appears as a substring in occurrence typos. This prevents false matches.
+
+**Example - Correct Behavior:**
+- Debug typo: `teh` (corrects to `the`)
+- Pattern: `mte → met` with occurrences `mtehod → method`
+- Result: **Not matched** - Even though "teh" appears as a substring in "mtehod", the pattern is correctly excluded because "the" does not appear in "method"
+
+**Example - Related Pattern:**
+- Debug typo: `teh` (corrects to `the`)
+- Pattern: `teh → the` with occurrences `tehir → their`, `tehre → there`
+- Result: **Matched** - The pattern name contains "teh" and "the" appears in "their" and "there"
+
+This matching logic is used both for:
+- **Core algorithm logging**: Determines which patterns trigger debug logging during pattern generalization
+- **Debug report generation**: Filters which patterns appear in debug typo lifecycle reports
+
+Both use the same shared `is_debug_pattern` function to ensure consistent behavior and eliminate code duplication.
 
 ---
 
@@ -463,6 +493,16 @@ If `--reports` is specified, this stage generates detailed reports including:
 - Debug traces (if debug options were enabled)
 
 Reports are written to the specified reports directory and organized by report type.
+
+### Debug Typo Reports
+
+When `--debug-typos` is specified, detailed lifecycle reports are generated for each debug typo, showing:
+- All solver events (when the typo was added, processed, kept, or rejected)
+- Pattern extractions and validations related to the typo
+- Platform conflicts involving the typo
+- Iteration-by-iteration progression
+
+**Pattern Filtering**: Only patterns that are actually related to the debug typo are included in these reports. The filtering uses the same `is_debug_pattern` logic described in Stage 4 (Pattern Generalization), ensuring that unrelated patterns (e.g., "mte → met" from "method"/"metal") do not appear in reports for unrelated debug typos (e.g., "teh" from "the"). This keeps debug reports focused and relevant.
 
 ---
 
