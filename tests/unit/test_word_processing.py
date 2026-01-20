@@ -740,7 +740,7 @@ class TestProcessWordPreventsDroppingValidSuffixes:
 
     These tests verify that the program guards against corrections that would drop
     legitimate grammatical suffixes. The guard checks:
-    - Does the typo end in 's', 'd', or 'r'?
+    - Does the typo end in 's', 'd', 'r', or 'y'?
     - If 'd' or 'r', is the second-to-last letter 'e'? (for '-ed' or '-er')
     - If 'r', is the second-to-last letter 'o'? (for '-or')
     - Does the typo -> correction drop the last letter?
@@ -750,6 +750,7 @@ class TestProcessWordPreventsDroppingValidSuffixes:
     - keyboards -> keyboard (drops 's')
     - depreciated -> depreciate (drops 'ed')
     - typer -> type (drops 'er')
+    - happy -> happ (drops 'y')
     """
 
     def test_filters_typo_that_drops_final_s_suffix(self) -> None:
@@ -814,3 +815,74 @@ class TestProcessWordPreventsDroppingValidSuffixes:
 
         typos = [typo for typo, _ in corrections]
         assert "typer" not in typos
+
+    def test_filters_typo_that_drops_final_y_suffix(self) -> None:
+        """Guard filters typo ending in 'y' when correction would drop 'y'."""
+        word = "luck"
+        validation_set = set()
+        source_words = set()
+        typo_freq_threshold = 0.0
+        adj_letters_map = {"k": "y"}
+        exclusions = set()
+
+        corrections, _ = process_word(
+            word,
+            validation_set,
+            source_words,
+            typo_freq_threshold,
+            adj_letters_map,
+            exclusions,
+        )
+
+        typos = [typo for typo, _ in corrections]
+        assert "lucky" not in typos
+
+
+class TestProcessWordPreventsSwappingDAndSAtEnd:
+    """Test process_word prevents swapping final 'd' and 's' (same-length substitution).
+
+    Guards against conflating contractions: 'd = would/had (it'd, he'd),
+    's = is/has (it's, he's). Both d->s and s->d at word end are filtered.
+    """
+
+    def test_filters_typo_d_to_s_at_end(self) -> None:
+        """Guard filters typo it'd when correction would be it's (d->s at end)."""
+        word = "it's"
+        validation_set = set()
+        source_words = set()
+        typo_freq_threshold = 0.0
+        adj_letters_map = {"s": "d"}
+        exclusions = set()
+
+        corrections, _ = process_word(
+            word,
+            validation_set,
+            source_words,
+            typo_freq_threshold,
+            adj_letters_map,
+            exclusions,
+        )
+
+        typos = [typo for typo, _ in corrections]
+        assert "it'd" not in typos
+
+    def test_filters_typo_s_to_d_at_end(self) -> None:
+        """Guard filters typo it's when correction would be it'd (s->d at end)."""
+        word = "it'd"
+        validation_set = set()
+        source_words = set()
+        typo_freq_threshold = 0.0
+        adj_letters_map = {"d": "s"}
+        exclusions = set()
+
+        corrections, _ = process_word(
+            word,
+            validation_set,
+            source_words,
+            typo_freq_threshold,
+            adj_letters_map,
+            exclusions,
+        )
+
+        typos = [typo for typo, _ in corrections]
+        assert "it's" not in typos
