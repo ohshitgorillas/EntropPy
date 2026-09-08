@@ -4,16 +4,14 @@
 A lane hook answers "is this write inside the one directory this caller owns?",
 and every one of them needs the same four things first: which checkout a path
 belongs to, the path relative to that checkout, a command split into pipeline
-segments, and a command with its heredoc bodies removed. `reviews-lane.py` uses
-them today.
+segments, and a command with its heredoc bodies removed. `reviews-lane.py` and
+`tests-lane.py` both load them.
 
-In HQPTuner these live in `tests-lane.py`, which `reviews-lane.py` imports. That
-hook enforces the tests-first chain — only the blind `test-writer` writes under
-`tests/` — and it is not ported here, because with no `test-writer` agent in the
-repo it would deny every hand a test file has. Splitting the helpers out is what
-lets `reviews-lane.py` stand alone in the meantime; when the chain lands,
-`tests-lane.py` imports from here rather than owning them, and nothing else
-moves.
+In HQPTuner these live in `tests-lane.py`, which `reviews-lane.py` imports.
+Splitting them out is what let `reviews-lane.py` land first, before the
+tests-first chain existed here; both hooks now load this module and neither
+owns the definitions. That is the one structural difference between the two
+ports.
 
 The definitions are HQPTuner's, verbatim.
 """
@@ -65,7 +63,7 @@ def _split_root(target: str, cwd: str) -> tuple[str | None, str | None]:
 
 
 def _strip_heredocs(command: str) -> str:
-    """Drop heredoc bodies: a commit message that mentions state/ is prose, not a path."""
+    """Drop heredoc bodies: a commit message that mentions a lane is prose, not a path."""
     lines = command.split("\n")
     out: list[str] = []
     terminator: str | None = None

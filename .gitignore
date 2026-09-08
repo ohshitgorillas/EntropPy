@@ -225,3 +225,11 @@ __marimo__/
 
 # reviewer verdict lane (.claude/hooks/reviews-lane.py)
 state/
+
+# spec block staging for /tests (scripts/pair.sh open commits it into the spec
+# tree as tests/specs/<slug>.txt; the root copy is a scratch file, in-tree so
+# the write is free)
+/specs/
+
+# the worktree pair scripts/pair.sh cuts
+/.claude/worktrees/
