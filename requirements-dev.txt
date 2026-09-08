@@ -5,6 +5,7 @@ types-tqdm
 types-pyyaml
 pre-commit
 bump-my-version
+vulture
 xenon
 sphinx
 sphinx-rtd-theme

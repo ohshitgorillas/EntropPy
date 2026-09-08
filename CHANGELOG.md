@@ -7,6 +7,8 @@
 - Updated all code to access debug attributes through `state.debug` namespace
 - Fixed missing debug trace entries when corrections are filtered during ranking as "replaced by pattern" - now adds DebugTraceEntry to state.debug.debug_trace so filtered corrections appear in debug reports instead of disappearing without a trace
 - Fixed platform conflict iteration number bug: conflicts logged during solver iterations are now stored with the correct iteration number instead of iteration=0, ensuring they appear in debug reports
+- Declared `vulture` in `requirements-dev.txt`: the pre-commit gate runs `./venv/bin/vulture`, but nothing installed it, so the gate could not run at all on a fresh checkout
+- Documented `PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1`, which `pip install -e .` needs on Python 3.13 or newer because PyO3 0.21 refuses newer interpreters; the crate targets the stable ABI, so the built extension is unaffected
 
 ### Changed
 - Added parallel pattern extraction support with state merging for multiprocessing debug data collection

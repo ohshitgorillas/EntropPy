@@ -1,7 +1,6 @@
 # EntropPy
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 **Version 0.8.1 (Beta)** | [Changelog](CHANGELOG.md)
 
@@ -71,8 +70,7 @@ sudo pacman -S rust
 brew install rust
 ```
 
-**Windows:**
-Download and run [rustup-init.exe](https://rustup.rs/) from rustup.rs, then restart your terminal.
+**Windows:** Download and run [rustup-init.exe](https://rustup.rs/) from rustup.rs, then restart your terminal.
 
 **Other systems or if you prefer rustup:**
 ```bash
@@ -106,6 +104,12 @@ cargo --version
 
 # Install EntropPy:
 pip install -e .
+```
+
+**On Python 3.13 or newer**, prefix the install with `PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1`. PyO3 0.21 refuses to build against an interpreter newer than Python 3.12 unless that variable is set; the crate targets the stable ABI (`abi3-py38`), so the extension it produces is unaffected.
+
+```bash
+PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 pip install -e .
 ```
 
 ---
@@ -149,8 +153,7 @@ entroppy --platform qmk --top-n 1000 --output corrections/autocorrect.txt --max-
 - **Top-N**: Only need enough words to capture common patterns. Start with 500–1,000.
 - **Adjacent Keys**: Be targeted—focus on letters and apostrophe only. QMK is limited to alphas + apostrophe.
 
-**Deployment:**
-Use the QMK CLI to generate the C file:
+**Deployment:** Use the QMK CLI to generate the C file:
 
 ```bash
 qmk generate-autocorrect-data corrections/autocorrect.txt
