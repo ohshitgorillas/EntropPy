@@ -1,0 +1,68 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|NotebookEdit|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/change-budget.py"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/no-version-bumps.py"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/md-by-tool.py"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/reviews-lane.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Bash|Grep|Glob|WebFetch|WebSearch|Agent|Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/read-volume.py"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/md-softwrap.py"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(pre-commit run *)",
+      "Bash(venv/bin/pytest *)",
+      "Bash(venv/bin/python -m pytest *)",
+      "Bash(venv/bin/mypy *)",
+      "Bash(venv/bin/ruff check *)",
+      "Bash(venv/bin/ruff format --check *)",
+      "Bash(venv/bin/pylint *)",
+      "Bash(venv/bin/vulture *)",
+      "Bash(venv/bin/xenon *)",
+      "Bash(venv/bin/python .pre-commit-hooks/check_file_length.py *)",
+      "Bash(venv/bin/python .pre-commit-hooks/check_single_assertion.py *)",
+      "Bash(cargo check *)",
+      "Bash(cargo clippy *)",
+      "Bash(cargo test *)",
+      "Bash(git add *)",
+      "Bash(git restore *)",
+      "Bash(git commit *)"
+    ]
+  }
+}

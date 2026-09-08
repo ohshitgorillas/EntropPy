@@ -12,14 +12,22 @@ repos:
       - id: check-merge-conflict
       - id: debug-statements
 
+  # The four `exclude:` lines below carry `\.claude/` by the owner's ruling of
+  # 2026-09-08, on the same footing as `.pre-commit-hooks/`: it is agent tooling
+  # synced from another repo, not product code, and holding it to this repo's
+  # line length and docstring conventions would be re-done on every re-sync.
+  # The gap is 62 ruff findings, 7 mypy errors from the importlib idiom the
+  # hooks need to be path-loadable, and one pylint R0801. None is a correctness
+  # bug. Widening this to another directory is a new exemption and needs its own
+  # ruling; narrowing or removing it needs none.
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.6.9
     hooks:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]
-        exclude: ^(tests/|examples/|vulture_whitelist\.py|\.pre-commit-hooks/)
+        exclude: ^(tests/|examples/|vulture_whitelist\.py|\.pre-commit-hooks/|\.claude/)
       - id: ruff-format
-        exclude: ^(tests/|examples/|vulture_whitelist\.py|\.pre-commit-hooks/)
+        exclude: ^(tests/|examples/|vulture_whitelist\.py|\.pre-commit-hooks/|\.claude/)
 
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.10.1
@@ -27,7 +35,7 @@ repos:
       - id: mypy
         additional_dependencies: [types-tqdm, types-pyyaml]
         args: ['--show-error-codes', '--ignore-missing-imports', '--follow-imports=normal']
-        exclude: ^(tests/|examples/|vulture_whitelist\.py|\.pre-commit-hooks/)
+        exclude: ^(tests/|examples/|vulture_whitelist\.py|\.pre-commit-hooks/|\.claude/)
 
   - repo: https://github.com/pylint-dev/pylint
     rev: v3.3.3
@@ -35,7 +43,7 @@ repos:
       - id: pylint
         additional_dependencies: [tqdm, loguru, wordfreq, pydantic, english-words, pyyaml]
         args: [--rcfile=pyproject.toml]
-        exclude: ^(tests/|examples/|vulture_whitelist\.py|\.pre-commit-hooks/)
+        exclude: ^(tests/|examples/|vulture_whitelist\.py|\.pre-commit-hooks/|\.claude/)
 
   - repo: local
     hooks:

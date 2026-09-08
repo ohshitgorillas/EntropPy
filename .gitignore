@@ -222,3 +222,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# reviewer verdict lane (.claude/hooks/reviews-lane.py)
+state/
