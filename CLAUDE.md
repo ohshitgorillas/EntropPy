@@ -51,7 +51,7 @@ This file is the project's rule sheet; procedure lives in the skills it names, l
 
 ## Repo rules
 
-- **Markdown is written with `Write`/`Edit`, never from the shell** (`.claude/hooks/md-by-tool.py` denies it; `rm`, `git`, `make`, `pre-commit` and the gates pass by head command).
+- **Markdown is written with `Write`/`Edit`, never from the shell** (`.claude/hooks/md-by-tool.py` denies it). It asks per segment whether a markdown file is *written*, not whether one is named: `rm`, `git`, `make`, `pre-commit` and the gates pass by head command, a path named only inside a heredoc body is prose, a copy landing outside every checkout has no gate to skip, and a read passes whatever the change budget makes of it.
 - **Files stay under 500 lines** (`.pre-commit-hooks/check_file_length.py`) and functions, modules and the average all stay at `xenon` grade B. Both push work outward; the repair is a split with its callers moved, not a threshold.
 - Public functions and classes carry google-convention docstrings (`ruff` `D`); `tests/` and `examples/` are exempt by `per-file-ignores`, and that exemption is the config's, not yours to extend.
 - **Branches**: `dev` is where work lands, `main` is the release branch. Promotion is the user's call.
