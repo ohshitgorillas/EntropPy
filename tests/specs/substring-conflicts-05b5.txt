@@ -1,0 +1,89 @@
+slug: substring-conflicts-05b5
+kind: characterization
+brief: none
+
+1. A SubstringIndex built over the entries ["aemr", "baemr", "caemr", "daemr"] answers find_conflicts("aemr") with the index list [1, 2, 3].
+   kills: an index that also reports the entry equal to the query, answering [0, 1, 2, 3] here, so every caller has to filter its own index out and a typo is reported as conflicting with itself
+   bite: [1, 2, 3], measured at HEAD 8fbc876 by `PYTHONPATH=$(pwd) venv/bin/python probe.py` where probe.py is `from entroppy.utils.suffix_array import SubstringIndex; print(SubstringIndex(["aemr","baemr","caemr","daemr"]).find_conflicts("aemr"))`
+   existing: tests/integration/test_platform_substring_conflicts.py::test_suffix_array_finds_shorter_in_longer (`grep -rn find_conflicts tests/` -> 2 hits, tests/integration/test_platform_substring_conflicts.py:34 and :47, no others)
+
+2. That same index answers find_conflicts("baemr") with the index list [0].
+   kills: an index that reports only the entries extending the query, answering [] here, so a shorter typo that a longer one already contains is never reported and the conflict is missed in that direction
+   bite: [0], measured at HEAD 8fbc876 by the same command with `.find_conflicts("baemr")` on an index freshly built over the same four entries
+   existing: tests/integration/test_platform_substring_conflicts.py::test_suffix_array_finds_contained_typo (`grep -rn find_conflicts tests/` -> 2 hits, tests/integration/test_platform_substring_conflicts.py:34 and :47, no others)
+
+public entry points
+------------------
+entroppy/utils/suffix_array.py
+
+class SubstringIndex:
+    """High-performance Rust-based substring index.
+
+    This is a wrapper around the Rust implementation that provides
+    ~100x faster query performance compared to the Python version.
+    """
+
+    def __init__(self, formatted_typos: list[str]):
+        """Build suffix array index using Rust implementation.
+
+        Args:
+            formatted_typos: List of formatted typo strings
+        """
+
+    def find_conflicts(self, typo: str) -> list[int]:
+        """Find all typos that contain this typo as substring.
+
+        Delegates to the Rust implementation for maximum performance.
+
+        Args:
+            typo: The substring to search for
+
+        Returns:
+            List of indices where typo appears as substring
+        """
+
+algorithm and data facts
+------------------------
+docs/ALGORITHMS.md:347  Stage 5.5, Platform Substring Conflict Detection, is the stage
+                        this index serves.
+docs/ALGORITHMS.md:375  Superstring conflicts: for each formatted typo, find all other
+                        typos that contain it as a substring (querying "aemr" finds ":aemr").
+docs/ALGORITHMS.md:376  Substring conflicts: for each formatted typo, find all other typos
+                        that are substrings of it (querying ":aemr" finds "aemr").
+docs/ALGORITHMS.md:377  The Rust implementation uses a suffix array for superstring
+                        detection and hash map lookups for substring detection.
+
+Both directions are answered by the one call, and the measurement above adds the fact
+neither doc line states: the entry equal to the query is excluded from the result.
+No runtime input under settings/ bears on this surface; the caller supplies the entry
+list outright.
+
+applicable fixtures
+-------------------
+None. tests/integration/conftest.py holds log_capture and the three pipeline helpers
+(_create_test_config, _run_pipeline_to_stage_2, _run_pipeline_to_stage_3_6,
+_run_full_pipeline); none touches this surface, and the two existing tests build their
+entry list inline.
+
+changelog entry
+---------------
+No entry. Characterization of behavior that already ships; a user notices nothing.
+
+--- spec-reviewer READY ---
+READY
+discriminates: sweep on SubstringIndex.find_conflicts - two distinct expected values ([1,2,3] and [0]) over one index, exercising containment in both directions plus self-exclusion
+
+1  DELTA tests/integration/test_platform_substring_conflicts.py:29: test_suffix_array_finds_shorter_in_longer already builds a SubstringIndex and queries the contained string on this surface; it grows to the four-entry list and its `1 in matches` becomes the single equality `sa.find_conflicts("aemr") == [1, 2, 3]`.
+2  DELTA tests/integration/test_platform_substring_conflicts.py:37: test_suffix_array_finds_contained_typo is the same query in the other direction; it takes the same four-entry list and its `0 in matches` becomes the single equality `sa.find_conflicts("baemr") == [0]`.
+
+null stub: SubstringIndex constructs but find_conflicts returns [] for every query.
+  satisfies: none   fails: 1, 2
+hard-coded stub: find_conflicts returns [1, 2, 3] when the query is "aemr" and [0] when it is "baemr", never inspecting the entry list.
+  satisfies: 1, 2   fails: none
+
+survives: 0
+
+Notes.
+- The hard-coded reading is why neither line may be promoted to a new test: as written each is one literal answer at one literal query, and a two-entry table passes both. As deltas the cost is nil - the two existing tests already stand at this surface, and each gains a fixture and a sharper single assertion in place of a membership check that any superset answer satisfies (rule 10). Block writes zero new tests; that is the correct outcome here, not a failed one.
+- `kind: characterization`, so bite is the measured HEAD value and both lines carry one with the command that produced it; the red run is expected green (rule 8 exemption stated in `kind:`).
+- The existing tests live in tests/integration/ though the surface is a pure class (rule 15). Moving them to tests/unit/ is not this block's business and is not a condition of this verdict; naming it so the owner has it.
