@@ -4,7 +4,7 @@ from enum import Enum
 
 from pydantic import BaseModel
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 
 
 class RejectionReason(Enum):

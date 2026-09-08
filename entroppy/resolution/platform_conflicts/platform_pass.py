@@ -216,8 +216,10 @@ class PlatformSubstringConflictPass(Pass):
                 longer_boundary,
                 self.context.validation_index,
                 self.context.source_index,
-                state.debug_words,
-                state.debug_typo_matcher,
+                state.debug.debug_words,
+                state.debug.debug_typo_matcher,
+                state,
+                iteration=state.current_iteration,
             )
 
             # Mark the losing formatted typo for removal
@@ -363,8 +365,8 @@ class PlatformSubstringConflictPass(Pass):
                 formatted_removed,
                 formatted_conflicting,
                 reason,
-                state.debug_words,
-                state.debug_typo_matcher,
+                state.debug.debug_words,
+                state.debug.debug_typo_matcher,
                 state,
             )
 

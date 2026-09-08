@@ -271,7 +271,7 @@ class IterativeSolver:
             iterations=iteration,
             converged=converged,
             graveyard_size=len(state.graveyard),
-            debug_trace=get_debug_summary(state.debug_trace),
+            debug_trace=get_debug_summary(state.debug.debug_trace),
         )
 
     def solve(self, state: "DictionaryState") -> SolverResult:

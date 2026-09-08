@@ -2,8 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from entroppy.core import BoundaryType
-from entroppy.core.boundaries import determine_boundaries
+from entroppy.core.boundaries import BoundaryType, determine_boundaries
 from entroppy.resolution.false_trigger_check import _check_false_trigger_with_details
 
 if TYPE_CHECKING:

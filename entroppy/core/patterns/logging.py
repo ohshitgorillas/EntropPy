@@ -120,17 +120,43 @@ def is_debug_pattern(
 
     Args:
         typo_pattern: The typo pattern to check
-        occurrences: List of occurrences for this pattern
+        occurrences: List of occurrences for this pattern (each is (typo, word, boundary))
         debug_typo_matcher: Matcher for debug typos
 
     Returns:
         True if this is a debug pattern, False otherwise
+
+    The pattern matches if:
+    - The debug typo appears in the typo_pattern itself, OR
+    - The debug typo's target word (corrected word) appears in any of the pattern's
+      corrected words (occurrence words). This ensures patterns are only matched when
+      the debug typo's correction is actually related to the pattern's corrections.
     """
     if not debug_typo_matcher:
         return False
+
+    # Find target words for each debug typo by looking in occurrences
+    # where the debug typo IS the typo part (exact match, not substring)
+    # This ensures we get the correct target word for the debug typo
+    debug_typo_target_words: dict[str, str] = {}
+    for debug_typo in debug_typo_matcher.exact_patterns:
+        for occ in occurrences:
+            if occ[0].lower() == debug_typo.lower():
+                # Found exact match - debug typo IS the occurrence typo, get its target word
+                debug_typo_target_words[debug_typo] = occ[1]
+                break
+
+    # Check if any debug typo matches:
+    # 1. Appears in the typo_pattern itself, OR
+    # 2. Its target word appears in any of the pattern's corrected words
     return any(
         debug_typo.lower() in typo_pattern.lower()
-        or any(debug_typo.lower() in occ[0].lower() for occ in occurrences)
+        or (
+            debug_typo in debug_typo_target_words
+            and any(
+                debug_typo_target_words[debug_typo].lower() in occ[1].lower() for occ in occurrences
+            )
+        )
         for debug_typo in debug_typo_matcher.exact_patterns
     )
 

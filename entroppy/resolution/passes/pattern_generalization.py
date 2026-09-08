@@ -97,8 +97,8 @@ class PatternGeneralizationPass(Pass):
             log_if_debug_correction(
                 correction,
                 "Processing in pattern generalization",
-                state.debug_words,
-                state.debug_typo_matcher,
+                state.debug.debug_words,
+                state.debug.debug_typo_matcher,
                 "Stage 4",
             )
 
@@ -111,8 +111,8 @@ class PatternGeneralizationPass(Pass):
                     self.context.min_typo_length,
                     match_direction,
                     verbose=self.context.verbose,
-                    debug_words=state.debug_words,
-                    debug_typo_matcher=state.debug_typo_matcher,
+                    debug_words=state.debug.debug_words,
+                    debug_typo_matcher=state.debug.debug_typo_matcher,
                     jobs=self.context.jobs,
                     is_in_graveyard=state.is_in_graveyard,
                     pattern_cache=self._pattern_cache,
@@ -148,9 +148,9 @@ class PatternGeneralizationPass(Pass):
             # If pattern generalization fails, continue without patterns
             # This ensures the solver can continue even if pattern logic has issues
             # Catch specific exceptions that might occur during pattern processing
-            if state.debug_words or (
-                state.debug_typo_matcher is not None
-                and hasattr(state.debug_typo_matcher, "matches")
+            if state.debug.debug_words or (
+                state.debug.debug_typo_matcher is not None
+                and hasattr(state.debug.debug_typo_matcher, "matches")
             ):
                 # Only log if debugging is enabled to avoid noise
                 logger.debug(f"Pattern generalization failed: {e}")

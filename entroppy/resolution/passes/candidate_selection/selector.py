@@ -6,8 +6,7 @@ from typing import TYPE_CHECKING, Any
 from loguru import logger
 from tqdm import tqdm
 
-from entroppy.core import BoundaryType
-from entroppy.core.boundaries import batch_determine_boundaries
+from entroppy.core.boundaries import BoundaryType, batch_determine_boundaries
 from entroppy.resolution.false_trigger_check import batch_check_false_triggers
 from entroppy.resolution.passes.candidate_selection_workers import _process_typo_batch_worker
 from entroppy.resolution.solver import Pass

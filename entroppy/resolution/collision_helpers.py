@@ -1,7 +1,7 @@
 """Helper functions for collision resolution."""
 
-from entroppy.core import BoundaryType, Correction
-from entroppy.core.boundaries import BoundaryIndex
+from entroppy.core.boundaries import BoundaryIndex, BoundaryType
+from entroppy.core.types import Correction
 from entroppy.matching import ExclusionMatcher
 from entroppy.resolution.boundaries.selection import log_boundary_selection_details
 from entroppy.resolution.processing import process_collision_case, process_single_word_correction

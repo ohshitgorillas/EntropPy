@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 from entroppy.core.patterns.data_collection import (
     record_typo_accepted,
     record_typo_generated,

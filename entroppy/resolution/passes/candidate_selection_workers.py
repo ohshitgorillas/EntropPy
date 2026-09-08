@@ -1,6 +1,6 @@
 """Worker functions for candidate selection parallel processing."""
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 from entroppy.core.types import Correction
 from entroppy.matching import ExclusionMatcher
 from entroppy.resolution.false_trigger_check import _check_false_trigger_with_details

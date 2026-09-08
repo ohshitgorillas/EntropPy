@@ -219,6 +219,7 @@ def rank_corrections(
         cached_replaced_by_patterns,
         debug_words,
         debug_typo_matcher,
+        state,
     )
 
     # Priority 1: Batch word frequency lookups

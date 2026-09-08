@@ -2,9 +2,8 @@
 
 from typing import TYPE_CHECKING, Callable
 
-from loguru import logger
-
 from entroppy.core.boundaries import BoundaryType
+from entroppy.core.patterns.extraction.parallel import extract_patterns_parallel
 from entroppy.core.patterns.logging import is_debug_pattern
 from entroppy.core.patterns.validation import (
     build_validation_indexes,
@@ -16,6 +15,7 @@ from entroppy.core.patterns.validation import (
 from entroppy.core.types import Correction, MatchDirection
 
 if TYPE_CHECKING:
+    from entroppy.core.config import Config
     from entroppy.resolution.state import DictionaryState
     from entroppy.utils.debug import DebugTypoMatcher
 
@@ -46,9 +46,9 @@ def _filter_graveyard_patterns(
     for (typo, word, boundary), occurrences in patterns_to_validate.items():
         if is_in_graveyard(typo, word, boundary):
             skipped_count += 1
-            # Debug log for patterns being skipped
             if debug_typo_matcher and is_debug_pattern(typo, occurrences, debug_typo_matcher):
-                logger.debug(
+                # pylint: disable=logging-fstring-interpolation
+                print(
                     f"[GRAVEYARD FILTER] Skipping pattern already in graveyard: "
                     f"'{typo}' → '{word}' ({boundary.value})"
                 )
@@ -56,7 +56,7 @@ def _filter_graveyard_patterns(
             filtered_patterns[(typo, word, boundary)] = occurrences
 
     if skipped_count > 0 and verbose:
-        logger.debug(f"Filtered {skipped_count} patterns already in graveyard")
+        print(f"Filtered {skipped_count} patterns already in graveyard")
 
     return filtered_patterns
 
@@ -96,9 +96,9 @@ def _run_validation(
             state,
         )
     # pylint: disable=duplicate-code
-    # False positive: Similar parameter lists are expected when calling the same function
-    # from different contexts (orchestration vs validation runner). This is not duplicate
-    # code that should be refactored - it's the same function call with the same parameters.
+    # This parameter list duplication with batch_processor is expected and acceptable.
+    # Both locations call the same validation function with the same parameter order.
+    # The similarity is inherent to the validation API design, not actual logic duplication.
     return run_single_threaded_validation(
         patterns_to_validate,
         min_typo_length,
@@ -110,6 +110,58 @@ def _run_validation(
         debug_words,
         debug_typo_matcher,
         verbose,
+        state,
+    )
+
+
+def _generalize_patterns_parallel(
+    corrections: list[Correction],
+    is_in_graveyard: Callable[[str, str, BoundaryType], bool] | None,
+    verbose: bool,
+    state: "DictionaryState",
+    config: "Config",
+) -> dict:
+    """Run pattern extraction in parallel."""
+    suffix_patterns, suffix_worker_states = extract_patterns_parallel(
+        corrections, True, config, is_in_graveyard, verbose
+    )
+    for worker_state in suffix_worker_states:
+        state.merge(worker_state)
+
+    prefix_patterns, prefix_worker_states = extract_patterns_parallel(
+        corrections, False, config, is_in_graveyard, verbose
+    )
+    for worker_state in prefix_worker_states:
+        state.merge(worker_state)
+
+    found_patterns = suffix_patterns
+    for key, value in prefix_patterns.items():
+        if key not in found_patterns:
+            found_patterns[key] = []
+        found_patterns[key].extend(value)
+    return found_patterns
+
+
+def _generalize_patterns_single_threaded(
+    corrections: list[Correction],
+    debug_typos_exact: set[str],
+    debug_typos_wildcard: set[str],
+    verbose: bool,
+    is_in_graveyard: Callable[[str, str, BoundaryType], bool] | None,
+    pattern_cache: dict[
+        tuple[str, str, BoundaryType, bool], list[tuple[str, str, BoundaryType, int]]
+    ]
+    | None,
+    state: "DictionaryState" | None,
+) -> dict:
+    """Run pattern extraction in a single thread."""
+    return extract_and_merge_patterns(
+        corrections,
+        debug_typos_exact,
+        debug_typos_wildcard,
+        verbose,
+        is_in_graveyard,
+        pattern_cache,
         state,
     )
 
@@ -139,64 +191,41 @@ def generalize_patterns(
     dict[Correction, list[Correction]],
     list[tuple[str, str, BoundaryType, str]],
 ]:
-    """Find repeated patterns, create generalized rules, and return corrections to be removed.
-
-    Args:
-        corrections: List of corrections to analyze
-        validation_set: Set of valid words
-        source_words: Set of source words
-        min_typo_length: Minimum typo length
-        match_direction: Platform match direction
-        verbose: Whether to print verbose output
-        debug_words: Set of words to debug (exact matches)
-        debug_typo_matcher: Matcher for debug typos (with wildcards/boundaries)
-        jobs: Number of parallel workers to use (1 = sequential)
-        is_in_graveyard: Optional function to check if a pattern is in graveyard
-            (prevents infinite loops by skipping already-rejected patterns)
-        pattern_cache: Optional cache for pattern extraction results
-        state: Optional dictionary state for storing structured debug data
-
-    Returns:
-        Tuple of (patterns, corrections_to_remove, pattern_replacements, rejected_patterns)
-        where rejected_patterns is a list of (typo_pattern, word_pattern, boundary, reason) tuples
-    """
+    """Find repeated patterns, create generalized rules, and return corrections to be removed."""
     if debug_words is None:
         debug_words = set()
 
-    # Build validation indexes
     indexes = build_validation_indexes(validation_set, source_words, match_direction, corrections)
 
-    # Extract debug typos for pattern extraction logging
     debug_typos_exact, debug_typos_wildcard = _extract_debug_typos_sets(debug_typo_matcher)
 
-    # Extract and merge prefix/suffix patterns
-    found_patterns = extract_and_merge_patterns(
-        corrections,
-        debug_typos_exact,
-        debug_typos_wildcard,
-        verbose,
-        is_in_graveyard,
-        pattern_cache,
-        state,
-    )
+    if jobs > 1 and state and state.config:
+        found_patterns = _generalize_patterns_parallel(
+            corrections, is_in_graveyard, verbose, state, state.config
+        )
+    else:
+        found_patterns = _generalize_patterns_single_threaded(
+            corrections,
+            debug_typos_exact,
+            debug_typos_wildcard,
+            verbose,
+            is_in_graveyard,
+            pattern_cache,
+            state,
+        )
 
-    # Filter out patterns with only one occurrence before validation
     patterns_to_validate = {k: v for k, v in found_patterns.items() if len(v) >= 2}
 
-    # Filter out patterns that are too short before validation (performance optimization)
-    # This avoids sending patterns to validation that will definitely be rejected
     patterns_to_validate = {
         (typo, word, boundary): occurrences
         for (typo, word, boundary), occurrences in patterns_to_validate.items()
         if len(typo) >= min_typo_length
     }
 
-    # Filter out patterns already in graveyard to prevent infinite loops
     patterns_to_validate = _filter_graveyard_patterns(
         patterns_to_validate, is_in_graveyard, debug_typo_matcher, verbose
     )
 
-    # Choose parallel or single-threaded validation
     return _run_validation(
         patterns_to_validate,
         validation_set,

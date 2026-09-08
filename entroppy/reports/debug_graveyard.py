@@ -22,10 +22,10 @@ def generate_graveyard_debug_report(state: DictionaryState, report_dir: Path) ->
     def write_content(f: TextIO) -> None:
         write_report_header(f, "GRAVEYARD DEBUG REPORT")
 
-        total_entries = len(state.graveyard_history)
+        total_entries = len(state.debug.graveyard_history)
         f.write(f"Total graveyard entries: {total_entries:,}\n\n")
 
-        if not state.graveyard_history:
+        if not state.debug.graveyard_history:
             f.write("No graveyard entries tracked.\n")
             return
 
@@ -43,6 +43,6 @@ def generate_graveyard_debug_report(state: DictionaryState, report_dir: Path) ->
             f.write(f"      Added at: {timestamp_str}\n")
             f.write("\n")
 
-        iterate_by_iteration_and_pass(state.graveyard_history, f, write_entry)
+        iterate_by_iteration_and_pass(state.debug.graveyard_history, f, write_entry)
 
     write_file_safely(filepath, write_content, "writing graveyard debug report")

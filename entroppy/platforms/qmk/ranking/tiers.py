@@ -3,9 +3,13 @@
 from typing import TYPE_CHECKING
 
 from entroppy.core import Correction
+from entroppy.core.boundaries import BoundaryType
 from entroppy.platforms.qmk.qmk_logging import log_separation_by_type
+from entroppy.resolution.state_debug import is_debug_target
+from entroppy.resolution.state_types import DebugTraceEntry
 
 if TYPE_CHECKING:
+    from entroppy.resolution.state import DictionaryState
     from entroppy.utils.debug import DebugTypoMatcher
 
 
@@ -101,6 +105,38 @@ def _process_direct_correction(
     )
 
 
+def _log_filtered_correction_debug_trace(
+    typo: str,
+    word: str,
+    boundary: BoundaryType,
+    debug_words: set[str],
+    debug_typo_matcher: "DebugTypoMatcher | None",
+    state: "DictionaryState | None",
+) -> None:
+    """Add debug trace entry for a filtered correction if it's a debug target.
+
+    Args:
+        typo: The typo string
+        word: The correct word
+        boundary: The boundary type
+        debug_words: Set of words to debug
+        debug_typo_matcher: Matcher for debug typos
+        state: Optional dictionary state for storing structured debug data
+    """
+    if state and is_debug_target(typo, word, boundary, debug_words, debug_typo_matcher):
+        state.debug.debug_trace.append(
+            DebugTraceEntry(
+                iteration=state.current_iteration,
+                pass_name="Stage7",
+                action="filtered",
+                typo=typo,
+                word=word,
+                boundary=boundary,
+                reason="Replaced by pattern (not included in ranking)",
+            )
+        )
+
+
 def separate_by_type(
     corrections: list[Correction],
     patterns: list[Correction],
@@ -110,6 +146,7 @@ def separate_by_type(
     cached_replaced_by_patterns: set[tuple[str, str]] | None = None,
     debug_words: set[str] | None = None,
     debug_typo_matcher: "DebugTypoMatcher | None" = None,
+    state: "DictionaryState | None" = None,
 ) -> tuple[list[Correction], list[Correction], list[Correction]]:
     """Separate corrections into user words, patterns, and direct corrections.
 
@@ -122,6 +159,7 @@ def separate_by_type(
         cached_replaced_by_patterns: Optional cached set of (typo, word) tuples replaced by patterns
         debug_words: Set of words to debug (exact matches)
         debug_typo_matcher: Matcher for debug typos (with wildcards/boundaries)
+        state: Optional dictionary state for storing structured debug data
 
     Returns:
         Tuple of (user_corrections, pattern_corrections, direct_corrections)
@@ -164,6 +202,10 @@ def separate_by_type(
                 "Separated - replaced by pattern (not included in ranking)",
                 debug_words or set(),
                 debug_typo_matcher,
+            )
+            # Add debug trace entry if this is a debug target
+            _log_filtered_correction_debug_trace(
+                typo, word, boundary, debug_words or set(), debug_typo_matcher, state
             )
 
     return user_corrections, pattern_corrections, direct_corrections

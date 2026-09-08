@@ -1,7 +1,6 @@
 """Debug logging functions for boundary selection."""
 
-from entroppy.core import BoundaryType
-from entroppy.core.boundaries import BoundaryIndex
+from entroppy.core.boundaries import BoundaryIndex, BoundaryType
 from entroppy.utils.debug import DebugTypoMatcher, is_debug_typo, is_debug_word, log_debug_typo
 
 from .utils import (

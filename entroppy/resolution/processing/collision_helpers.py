@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 from entroppy.utils.debug import log_debug_typo
 from entroppy.utils.helpers import cached_word_frequency
 

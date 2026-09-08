@@ -1,7 +1,6 @@
 """Boundary type utilities for collision resolution."""
 
-from entroppy.core import BoundaryType
-from entroppy.core.boundaries import BoundaryIndex
+from entroppy.core.boundaries import BoundaryIndex, BoundaryType
 from entroppy.utils.debug import DebugTypoMatcher, log_if_debug_correction
 
 

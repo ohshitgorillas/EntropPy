@@ -44,7 +44,7 @@ def _merge_stage2_events_into_state(
             event = TypoAcceptedEvent(**event_dict)
         else:
             continue
-        state.stage2_word_events.append(event)
+        state.debug.stage2_word_events.append(event)
 
 
 def _collect_typo_events_for_word(

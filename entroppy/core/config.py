@@ -46,6 +46,12 @@ class Config(BaseModel):
     debug_typos: set[str] = Field(
         default_factory=set, description="Raw patterns with wildcards/boundaries"
     )
+    debug_typos_exact: set[str] = Field(
+        default_factory=set, exclude=True, description="Exact debug typo patterns (no wildcards)"
+    )
+    debug_typos_wildcard: set[str] = Field(
+        default_factory=set, exclude=True, description="Wildcard debug typo patterns"
+    )
     debug_typo_matcher: DebugTypoMatcher | None = Field(
         default=None, exclude=True, description="Created after parsing"
     )
@@ -81,6 +87,9 @@ class Config(BaseModel):
             )
         if self.platform == "qmk" and not self.max_corrections:
             raise ValueError("max_corrections is required for QMK platform")
+        # Split debug_typos into exact and wildcard patterns
+        self.debug_typos_exact = {typo for typo in self.debug_typos if "*" not in typo}
+        self.debug_typos_wildcard = {typo for typo in self.debug_typos if "*" in typo}
         return self
 
     model_config = {

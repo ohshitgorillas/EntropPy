@@ -50,7 +50,7 @@ def record_pattern_extraction(
         occurrences=occurrences,
         iteration=state.current_iteration,
     )
-    state.pattern_extractions.append(extraction)
+    state.debug.pattern_extractions.append(extraction)
 
 
 def record_pattern_validation_accepted(
@@ -82,7 +82,7 @@ def record_pattern_validation_accepted(
         replaces=replaces,
         iteration=state.current_iteration,
     )
-    state.pattern_validations.append(validation)
+    state.debug.pattern_validations.append(validation)
 
 
 def record_pattern_validation_rejected(
@@ -116,7 +116,7 @@ def record_pattern_validation_rejected(
         occurrences=occ_list if occ_list else None,
         iteration=state.current_iteration,
     )
-    state.pattern_validations.append(validation)
+    state.debug.pattern_validations.append(validation)
 
 
 def record_word_processing_start(
@@ -137,7 +137,7 @@ def record_word_processing_start(
         event_type="processing_start",
         iteration=0,
     )
-    state.stage2_word_events.append(event)
+    state.debug.stage2_word_events.append(event)
 
 
 def create_typo_generated_event(
@@ -182,7 +182,7 @@ def record_typo_generated(
         return
 
     event = create_typo_generated_event(word, typo, matched_patterns)
-    state.stage2_word_events.append(event)
+    state.debug.stage2_word_events.append(event)
 
 
 def record_typo_accepted(
@@ -209,4 +209,4 @@ def record_typo_accepted(
         boundary=boundary.value,
         iteration=0,
     )
-    state.stage2_word_events.append(event)
+    state.debug.stage2_word_events.append(event)

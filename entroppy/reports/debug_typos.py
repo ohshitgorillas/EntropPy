@@ -13,7 +13,7 @@ from entroppy.reports.debug_report_writers import (
     write_typo_report_from_lifecycle,
 )
 from entroppy.resolution.state import DebugTraceEntry
-from entroppy.utils.debug import DebugTypoMatcher, is_debug_typo
+from entroppy.utils.debug import DebugTypoMatcher
 
 if TYPE_CHECKING:
     from entroppy.resolution.state import DictionaryState
@@ -26,6 +26,41 @@ def _get_solver_events_for_typo(
     return [e for e in debug_trace if e.typo == typo]
 
 
+def _is_pattern_relevant_to_typo(
+    pattern: str,
+    occurrences: list[tuple[str, str, BoundaryType]],
+    debug_typo: str,
+) -> bool:
+    """Check if a pattern is relevant to a debug typo.
+
+    A pattern is relevant if:
+    1. The debug typo itself appears in the pattern's occurrences
+    2. The pattern could have been derived from the debug typo
+
+    Args:
+        pattern: The pattern string (e.g., "*oin")
+        occurrences: List of (typo, word, boundary) tuples that match this pattern
+        debug_typo: The typo we're debugging (e.g., "toin")
+
+    Returns:
+        True if the pattern is relevant to the debug typo
+    """
+    debug_typo_lower = debug_typo.lower()
+
+    # Check if the debug typo appears in any of the occurrences
+    for typo_occ, _, _ in occurrences:
+        if typo_occ.lower() == debug_typo_lower:
+            return True
+
+    # Check if the pattern could match the debug typo
+    # Remove wildcards and check if the core pattern appears in the debug typo
+    pattern_core = pattern.replace("*", "").lower()
+    if pattern_core and pattern_core in debug_typo_lower:
+        return True
+
+    return False
+
+
 def _add_extractions_to_iterations(
     typo: str,
     extractions: list,
@@ -33,7 +68,14 @@ def _add_extractions_to_iterations(
 ) -> None:
     """Add pattern extractions to iterations map."""
     for extraction in extractions:
-        if typo in extraction.typo_pattern or any(typo in occ[0] for occ in extraction.occurrences):
+        # Convert occurrences from (typo, word, boundary_str) to Correction format
+        converted_occurrences = [
+            (typo_occ, word_occ, BoundaryType(boundary_occ))
+            for typo_occ, word_occ, boundary_occ in extraction.occurrences
+        ]
+
+        # Check if this pattern is relevant to the debug typo
+        if _is_pattern_relevant_to_typo(extraction.typo_pattern, converted_occurrences, typo):
             iteration = extraction.iteration or 0
             if iteration not in iterations_map:
                 iterations_map[iteration] = IterationData(iteration=iteration)
@@ -47,9 +89,18 @@ def _add_validations_to_iterations(
 ) -> None:
     """Add pattern validations to iterations map."""
     for validation in validations:
-        if typo in validation.typo_pattern or (
-            validation.occurrences and any(typo in occ[0] for occ in validation.occurrences)
-        ):
+        if not validation.occurrences:
+            continue
+
+        # Convert occurrences from (typo, word) to Correction format
+        # Use validation.boundary converted to BoundaryType
+        converted_occurrences = [
+            (typo_occ, word_occ, BoundaryType(validation.boundary))
+            for typo_occ, word_occ in validation.occurrences
+        ]
+
+        # Check if this pattern is relevant to the debug typo
+        if _is_pattern_relevant_to_typo(validation.typo_pattern, converted_occurrences, typo):
             iteration = validation.iteration or 0
             if iteration not in iterations_map:
                 iterations_map[iteration] = IterationData(iteration=iteration)
@@ -120,72 +171,84 @@ def _build_typo_lifecycle_from_state(
     iterations_map: dict[int, IterationData] = {}
 
     # Process pattern extractions
-    _add_extractions_to_iterations(typo, state.pattern_extractions, iterations_map)
+    _add_extractions_to_iterations(typo, state.debug.pattern_extractions, iterations_map)
 
     # Process pattern validations
-    _add_validations_to_iterations(typo, state.pattern_validations, iterations_map)
+    _add_validations_to_iterations(typo, state.debug.pattern_validations, iterations_map)
 
     # Add solver events to iterations
     _add_solver_events_to_iterations(solver_events, iterations_map)
 
     # Process platform conflicts
-    _add_platform_conflicts_to_iterations(typo, state.platform_conflicts, iterations_map)
+    _add_platform_conflicts_to_iterations(typo, state.debug.platform_conflicts, iterations_map)
 
     lifecycle.iterations = iterations_map
     return lifecycle
 
 
-def _collect_typos_from_state(
-    state: "DictionaryState",
-    debug_trace: list[DebugTraceEntry],
+def _get_debug_typos_from_matcher(
+    debug_typo_matcher: DebugTypoMatcher,
 ) -> set[str]:
-    """Collect all typos from structured data in state."""
-    all_typos: set[str] = set()
+    """Extract the user-specified debug typos from the matcher.
 
-    # Extract typos from pattern extractions
-    for extraction in state.pattern_extractions:
-        all_typos.add(extraction.typo_pattern)
-        for typo, _, _ in extraction.occurrences:
-            all_typos.add(typo)
+    Args:
+        debug_typo_matcher: The debug typo matcher containing user patterns
 
-    # Extract typos from pattern validations
-    for validation in state.pattern_validations:
-        all_typos.add(validation.typo_pattern)
-        if validation.occurrences:
-            for typo, _ in validation.occurrences:
-                all_typos.add(typo)
+    Returns:
+        Set of debug typo strings to generate reports for
+    """
+    debug_typos: set[str] = set()
 
-    # Extract typos from debug trace
-    for entry in debug_trace:
-        all_typos.add(entry.typo)
+    # Add exact patterns
+    debug_typos.update(debug_typo_matcher.exact_patterns)
 
-    return all_typos
+    # Add boundary-specific exact patterns
+    debug_typos.update(debug_typo_matcher.left_boundary_patterns)
+    debug_typos.update(debug_typo_matcher.right_boundary_patterns)
+    debug_typos.update(debug_typo_matcher.both_boundary_patterns)
+
+    # For wildcard patterns, extract the core pattern (remove * and boundaries)
+    # These represent the user's intent to debug typos matching these patterns
+    for pattern in debug_typo_matcher.wildcard_originals:
+        core = pattern.replace("*", "").strip(":")
+        if core:
+            debug_typos.add(core)
+
+    for pattern in debug_typo_matcher.left_wildcard_originals:
+        core = pattern.replace("*", "").strip(":")
+        if core:
+            debug_typos.add(core)
+
+    for pattern in debug_typo_matcher.right_wildcard_originals:
+        core = pattern.replace("*", "").strip(":")
+        if core:
+            debug_typos.add(core)
+
+    for pattern in debug_typo_matcher.both_wildcard_originals:
+        core = pattern.replace("*", "").strip(":")
+        if core:
+            debug_typos.add(core)
+
+    return debug_typos
 
 
-def _filter_debug_typos(all_typos: set[str], debug_typo_matcher: DebugTypoMatcher) -> set[str]:
-    """Filter typos to only those matching debug patterns."""
-    filtered_typos = []
-    for t in all_typos:
-        # Check if typo matches any boundary type
-        matches = False
-        for boundary in BoundaryType:
-            if is_debug_typo(t, boundary, debug_typo_matcher):
-                matches = True
-                break
-        if matches:
-            filtered_typos.append(t)
-    return set(filtered_typos)
-
-
-def _generate_reports_from_state(
-    all_typos: set[str],
+def _generate_reports_from_debug_typos(
+    debug_typos: set[str],
     state: "DictionaryState",
     debug_trace: list[DebugTraceEntry],
     debug_typo_matcher: DebugTypoMatcher | None,
     report_dir: Path,
 ) -> None:
-    """Generate reports from structured data in state."""
-    for typo in sorted(all_typos):
+    """Generate reports for user-specified debug typos.
+
+    Args:
+        debug_typos: Set of typos to generate reports for
+        state: Dictionary state with structured debug data
+        debug_trace: Debug trace entries from solver
+        debug_typo_matcher: Optional matcher for debug typo patterns
+        report_dir: Directory to write reports to
+    """
+    for typo in sorted(debug_typos):
         lifecycle = _build_typo_lifecycle_from_state(typo, state, debug_trace, debug_typo_matcher)
         filepath = report_dir / f"debug_typo_{typo}.txt"
         write_typo_report_from_lifecycle(lifecycle, filepath)
@@ -205,10 +268,16 @@ def _generate_from_structured_data(
         debug_typo_matcher: Optional matcher for debug typo patterns
         report_dir: Directory to write reports to
     """
-    all_typos = _collect_typos_from_state(state, debug_trace)
-    if debug_typo_matcher:
-        all_typos = _filter_debug_typos(all_typos, debug_typo_matcher)
-    _generate_reports_from_state(all_typos, state, debug_trace, debug_typo_matcher, report_dir)
+    if not debug_typo_matcher:
+        return  # No debug typos specified, nothing to report
+
+    # Get the user-specified debug typos from the matcher
+    debug_typos = _get_debug_typos_from_matcher(debug_typo_matcher)
+
+    # Generate one report per user-specified debug typo
+    _generate_reports_from_debug_typos(
+        debug_typos, state, debug_trace, debug_typo_matcher, report_dir
+    )
 
 
 def generate_debug_typos_report(

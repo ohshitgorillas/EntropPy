@@ -24,10 +24,10 @@ def generate_patterns_debug_report(state: DictionaryState, report_dir: Path) -> 
     def write_content(f: TextIO) -> None:
         write_report_header(f, "PATTERNS DEBUG REPORT")
 
-        total_events = len(state.pattern_history)
+        total_events = len(state.debug.pattern_history)
         f.write(f"Total pattern events: {total_events:,}\n\n")
 
-        if not state.pattern_history:
+        if not state.debug.pattern_history:
             f.write("No pattern events tracked.\n")
             return
 
@@ -62,6 +62,6 @@ def generate_patterns_debug_report(state: DictionaryState, report_dir: Path) -> 
 
             f.write("\n")
 
-        iterate_by_iteration_and_pass(state.pattern_history, f, write_entry)
+        iterate_by_iteration_and_pass(state.debug.pattern_history, f, write_entry)
 
     write_file_safely(filepath, write_content, "writing patterns debug report")

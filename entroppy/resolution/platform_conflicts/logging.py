@@ -2,8 +2,8 @@
 
 from typing import TYPE_CHECKING
 
-from entroppy.core import Correction
 from entroppy.core.patterns.data_models import PlatformConflict
+from entroppy.core.types import Correction
 from entroppy.utils.debug import is_debug_correction, log_debug_correction
 
 if TYPE_CHECKING:
@@ -60,4 +60,4 @@ def log_platform_substring_conflict(
             result="REMOVED",
             iteration=state.current_iteration,
         )
-        state.platform_conflicts.append(conflict)
+        state.debug.platform_conflicts.append(conflict)

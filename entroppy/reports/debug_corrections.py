@@ -24,10 +24,10 @@ def generate_corrections_debug_report(state: DictionaryState, report_dir: Path) 
     def write_content(f: TextIO) -> None:
         write_report_header(f, "CORRECTIONS DEBUG REPORT")
 
-        total_events = len(state.correction_history)
+        total_events = len(state.debug.correction_history)
         f.write(f"Total correction events: {total_events:,}\n\n")
 
-        if not state.correction_history:
+        if not state.debug.correction_history:
             f.write("No correction events tracked.\n")
             return
 
@@ -47,6 +47,6 @@ def generate_corrections_debug_report(state: DictionaryState, report_dir: Path) 
                 f.write(f"      Reason: {entry.reason}\n")
             f.write("\n")
 
-        iterate_by_iteration_and_pass(state.correction_history, f, write_entry)
+        iterate_by_iteration_and_pass(state.debug.correction_history, f, write_entry)
 
     write_file_safely(filepath, write_content, "writing corrections debug report")

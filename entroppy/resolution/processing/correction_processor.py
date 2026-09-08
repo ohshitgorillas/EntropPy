@@ -2,8 +2,8 @@
 
 from typing import TYPE_CHECKING
 
-from entroppy.core import BoundaryType, Correction
-from entroppy.core.boundaries import BoundaryIndex
+from entroppy.core.boundaries import BoundaryIndex, BoundaryType
+from entroppy.core.types import Correction
 from entroppy.matching import ExclusionMatcher
 from entroppy.resolution.boundaries.selection import choose_boundary_for_typo
 from entroppy.resolution.exclusion import handle_exclusion

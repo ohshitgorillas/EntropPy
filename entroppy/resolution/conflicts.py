@@ -14,7 +14,8 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
-from entroppy.core import BoundaryType, Correction
+from entroppy.core.boundaries import BoundaryType
+from entroppy.core.types import Correction
 
 from .conflict_logging import log_blocked_correction, log_kept_correction
 

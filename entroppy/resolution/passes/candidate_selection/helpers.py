@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 
 
 def group_words_by_boundary(

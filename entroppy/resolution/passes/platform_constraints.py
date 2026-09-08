@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 from tqdm import tqdm
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 from entroppy.platforms import PlatformConstraints
 from entroppy.resolution.solver import Pass
 from entroppy.resolution.state import RejectionReason
@@ -134,18 +134,20 @@ class PlatformConstraintsPass(Pass):
                 log_if_debug_correction(
                     item,
                     f"REMOVED - platform constraint violation: {reason}",
-                    state.debug_words,
-                    state.debug_typo_matcher,
+                    state.debug.debug_words,
+                    state.debug.debug_typo_matcher,
                     "Stage 6",
+                    state.debug.debug_messages,
                 )
             else:
                 # Log that item passed constraints check
                 log_if_debug_correction(
                     item,
                     "Kept - passed platform constraints check",
-                    state.debug_words,
-                    state.debug_typo_matcher,
+                    state.debug.debug_words,
+                    state.debug.debug_typo_matcher,
                     "Stage 6",
+                    state.debug.debug_messages,
                 )
 
         return items_to_remove

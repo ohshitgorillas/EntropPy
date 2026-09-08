@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 
 from tqdm import tqdm
 
-from entroppy.core import Correction
 from entroppy.core.boundaries import BoundaryType
+from entroppy.core.types import Correction
 
 from .conflicts import resolve_conflicts_for_group
 

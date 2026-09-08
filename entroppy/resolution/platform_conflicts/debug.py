@@ -7,10 +7,29 @@ when resolving substring conflicts between corrections with different boundaries
 from typing import TYPE_CHECKING
 
 from entroppy.core.boundaries import BoundaryType
+from entroppy.core.patterns.data_models import PlatformConflict
 from entroppy.utils.debug import is_debug_correction, log_debug_correction
 
 if TYPE_CHECKING:
+    from entroppy.resolution.state import DictionaryState
     from entroppy.utils.debug import DebugTypoMatcher
+
+
+def _get_conflict_iteration(iteration: int | None, state: "DictionaryState | None") -> int | None:
+    """Get iteration number for a conflict.
+
+    Args:
+        iteration: Explicit iteration number if provided
+        state: Dictionary state to get iteration from if iteration is None
+
+    Returns:
+        Iteration number to use for the conflict
+    """
+    if iteration is not None:
+        return iteration
+    if state is not None:
+        return state.current_iteration
+    return None
 
 
 def log_false_trigger_check(
@@ -21,6 +40,8 @@ def log_false_trigger_check(
     reason: str | None,
     debug_words: set[str],
     debug_typo_matcher: "DebugTypoMatcher | None",
+    state: "DictionaryState | None" = None,
+    iteration: int | None = None,
 ) -> None:
     """Log false trigger check for a typo/boundary combination.
 
@@ -32,6 +53,8 @@ def log_false_trigger_check(
         reason: The reason for the false trigger (if any)
         debug_words: Set of words to debug
         debug_typo_matcher: Matcher for debug typos
+        state: Optional dictionary state for storing structured debug data
+        iteration: Optional iteration number to use for the conflict
     """
     correction = (typo, word, boundary)
     if is_debug_correction(correction, debug_words, debug_typo_matcher):
@@ -44,6 +67,24 @@ def log_false_trigger_check(
             debug_typo_matcher,
             "PlatformSubstringConflicts",
         )
+
+        # Store structured data if state is provided
+        if state is not None:
+            result = "WOULD CAUSE" if would_cause else "SAFE"
+            details = f"{boundary.value} boundary is {result}"
+            if reason:
+                details += f" ({reason})"
+            conflict_iteration = _get_conflict_iteration(iteration, state)
+            conflict = PlatformConflict(
+                typo=typo,
+                word=word,
+                boundary=boundary.value,
+                conflict_type="false_trigger_check",
+                details=details,
+                result=result,
+                iteration=conflict_iteration,
+            )
+            state.debug.platform_conflicts.append(conflict)
 
 
 def log_boundary_comparison(
@@ -59,6 +100,8 @@ def log_boundary_comparison(
     more_restrictive_boundary: BoundaryType,
     debug_words: set[str],
     debug_typo_matcher: "DebugTypoMatcher | None",
+    state: "DictionaryState | None" = None,
+    iteration: int | None = None,
 ) -> None:
     """Log boundary comparison when resolving substring conflicts.
 
@@ -75,6 +118,8 @@ def log_boundary_comparison(
         more_restrictive_boundary: The more restrictive boundary type
         debug_words: Set of words to debug
         debug_typo_matcher: Matcher for debug typos
+        state: Optional dictionary state for storing structured debug data
+        iteration: Optional iteration number to use for the conflict
     """
     correction1 = (typo1, word1, boundary1)
     correction2 = (typo2, word2, boundary2)
@@ -89,6 +134,12 @@ def log_boundary_comparison(
             f"({more_restrictive_boundary.value})"
         )
 
+        details = (
+            f"'{less_restrictive_typo}' ({less_restrictive_boundary.value}) "
+            f"is less restrictive than '{more_restrictive_typo}' "
+            f"({more_restrictive_boundary.value})"
+        )
+
         # Log for correction1 if it's being debugged
         if is_debug_correction(correction1, debug_words, debug_typo_matcher):
             log_debug_correction(
@@ -99,6 +150,20 @@ def log_boundary_comparison(
                 "PlatformSubstringConflicts",
             )
 
+            # Store structured data if state is provided
+            if state is not None:
+                conflict_iteration = _get_conflict_iteration(iteration, state)
+                conflict = PlatformConflict(
+                    typo=typo1,
+                    word=word1,
+                    boundary=boundary1.value,
+                    conflict_type="boundary_comparison",
+                    details=details,
+                    result=message,
+                    iteration=conflict_iteration,
+                )
+                state.debug.platform_conflicts.append(conflict)
+
         # Log for correction2 if it's being debugged
         if is_debug_correction(correction2, debug_words, debug_typo_matcher):
             log_debug_correction(
@@ -108,6 +173,20 @@ def log_boundary_comparison(
                 debug_typo_matcher,
                 "PlatformSubstringConflicts",
             )
+
+            # Store structured data if state is not None
+            if state is not None:
+                conflict_iteration = _get_conflict_iteration(iteration, state)
+                conflict = PlatformConflict(
+                    typo=typo2,
+                    word=word2,
+                    boundary=boundary2.value,
+                    conflict_type="boundary_comparison",
+                    details=details,
+                    result=message,
+                    iteration=conflict_iteration,
+                )
+                state.debug.platform_conflicts.append(conflict)
 
 
 def log_resolution_decision(

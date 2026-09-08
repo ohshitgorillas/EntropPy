@@ -140,7 +140,7 @@ def log_ranking_position(
             overall_position=position,
             tier_position=tier_pos,
         )
-        state.ranking_info.append(ranking)
+        state.debug.ranking_info.append(ranking)
 
 
 def log_max_corrections_limit(
@@ -195,7 +195,7 @@ def log_max_corrections_limit(
     if state is not None:
         typo, word, boundary = correction
         # Find existing ranking info for this correction
-        for ranking in state.ranking_info:
+        for ranking in state.debug.ranking_info:
             if ranking.typo == typo and ranking.word == word and ranking.boundary == boundary.value:
                 ranking.final_status = "MADE_CUT" if within_limit else "CUT_OFF"
                 ranking.limit = max_corrections

@@ -4,8 +4,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from entroppy.core import BoundaryIndex
-from entroppy.core.boundaries import BoundaryType
+from entroppy.core.boundaries import BoundaryIndex, BoundaryType
 from entroppy.matching import ExclusionMatcher
 from entroppy.platforms.base import PlatformBackend
 from entroppy.processing.stages.data_models import DictionaryData

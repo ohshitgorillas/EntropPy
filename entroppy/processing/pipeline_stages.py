@@ -56,6 +56,7 @@ def run_iterative_solver(
     if state is None:
         state = DictionaryState(
             raw_typo_map=typo_result.typo_map,
+            config=config,
             debug_words=config.debug_words,
             debug_typo_matcher=config.debug_typo_matcher,
             debug_graveyard=config.debug_graveyard,
@@ -235,6 +236,7 @@ def run_stage_2_generate_typos(
     # The typo_map will be populated after generation
     state = DictionaryState(
         raw_typo_map={},  # Will be updated after generation
+        config=config,
         debug_words=config.debug_words,
         debug_typo_matcher=config.debug_typo_matcher,
         debug_graveyard=config.debug_graveyard if config else False,
@@ -454,7 +456,7 @@ def run_stage_9_reports(
     reports_path = config.reports if config.reports else ""
 
     # Extract debug data
-    debug_trace = state.debug_trace if state else None
+    debug_trace = state.debug.debug_trace if state else None
 
     generate_reports(
         report_data,

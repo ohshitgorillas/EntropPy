@@ -1,7 +1,6 @@
 """Boundary selection logic for collision resolution."""
 
-from entroppy.core import BoundaryType
-from entroppy.core.boundaries import BoundaryIndex
+from entroppy.core.boundaries import BoundaryIndex, BoundaryType
 from entroppy.resolution.boundaries.logging import (
     _determine_boundary_order,
     _log_boundary_order_selection,

@@ -16,6 +16,7 @@ from entroppy.resolution.platform_conflicts.debug import (
 )
 
 if TYPE_CHECKING:
+    from entroppy.resolution.state import DictionaryState
     from entroppy.utils.debug import DebugTypoMatcher
 
 # Boundary priority mapping: lower number = less restrictive (matches in more contexts)
@@ -68,6 +69,8 @@ def _check_and_prefer_less_restrictive(
     source_index: BoundaryIndex | None,
     debug_words: set[str] | None,
     debug_typo_matcher: "DebugTypoMatcher | None",
+    state: "DictionaryState | None" = None,
+    iteration: int | None = None,
 ) -> bool | None:
     """Check if less restrictive boundary is safe, returning decision or None if no indices."""
     if validation_index is None or source_index is None:
@@ -93,6 +96,8 @@ def _check_and_prefer_less_restrictive(
             reason_str,
             debug_words or set(),
             debug_typo_matcher,
+            state,
+            iteration=iteration,
         )
 
     if not would_cause:
@@ -117,6 +122,8 @@ def should_remove_shorter(
     source_index: BoundaryIndex | None = None,
     debug_words: set[str] | None = None,
     debug_typo_matcher: "DebugTypoMatcher | None" = None,
+    state: "DictionaryState | None" = None,
+    iteration: int | None = None,
 ) -> bool:
     """Determine if the shorter formatted typo should be removed.
 
@@ -137,6 +144,8 @@ def should_remove_shorter(
         source_index: Optional boundary index for source words (for false trigger checks)
         debug_words: Optional set of words to debug
         debug_typo_matcher: Optional matcher for debug typos
+        state: Optional dictionary state for storing structured debug data
+        iteration: Optional iteration number to use for logging conflicts
 
     Returns:
         True if shorter should be removed, False if longer should be removed
@@ -182,6 +191,8 @@ def should_remove_shorter(
             more_restrictive_boundary,
             debug_words or set(),
             debug_typo_matcher,
+            state,
+            iteration=iteration,
         )
 
     # Check if less restrictive boundary is safe
@@ -195,6 +206,8 @@ def should_remove_shorter(
         source_index,
         debug_words,
         debug_typo_matcher,
+        state,
+        iteration=iteration,
     )
 
     if decision is not None:

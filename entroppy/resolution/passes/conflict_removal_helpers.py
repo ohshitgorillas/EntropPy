@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 from entroppy.resolution.conflicts import build_typo_index, get_detector_for_boundary
 
 

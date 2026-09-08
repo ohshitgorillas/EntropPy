@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from entroppy.core import Correction
+from entroppy.core.types import Correction
 from entroppy.matching import ExclusionMatcher
 from entroppy.utils.debug import log_if_debug_correction
 

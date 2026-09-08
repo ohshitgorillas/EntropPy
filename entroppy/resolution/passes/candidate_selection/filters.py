@@ -1,6 +1,6 @@
 """Filtering functions for candidate selection."""
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 from entroppy.matching import ExclusionMatcher
 
 

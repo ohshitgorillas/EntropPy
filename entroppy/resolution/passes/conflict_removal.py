@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from tqdm import tqdm
 
-from entroppy.core import BoundaryType
+from entroppy.core.boundaries import BoundaryType
 from entroppy.resolution.conflict_logging import log_blocked_correction, log_kept_correction
 from entroppy.resolution.conflicts import get_detector_for_boundary
 from entroppy.resolution.passes import conflict_removal_helpers
@@ -173,8 +173,8 @@ class ConflictRemovalPass(Pass):
                 short_word,
                 long_word,
                 detector,
-                state.debug_words,
-                state.debug_typo_matcher,
+                state.debug.debug_words,
+                state.debug.debug_typo_matcher,
             )
 
     def _apply_blocked_corrections_removal(
@@ -321,8 +321,8 @@ class ConflictRemovalPass(Pass):
                     short_word,
                     long_word,
                     detector,
-                    state.debug_words,
-                    state.debug_typo_matcher,
+                    state.debug.debug_words,
+                    state.debug.debug_typo_matcher,
                 )
 
             # Remove from active set (check both corrections and patterns)
@@ -401,8 +401,8 @@ class ConflictRemovalPass(Pass):
                 log_kept_correction(
                     correction,
                     boundary,
-                    state.debug_words,
-                    state.debug_typo_matcher,
+                    state.debug.debug_words,
+                    state.debug.debug_typo_matcher,
                 )
 
         # Remove all blocked corrections/patterns
@@ -454,8 +454,8 @@ class ConflictRemovalPass(Pass):
             short_word,
             long_word,
             detector,
-            state.debug_words,
-            state.debug_typo_matcher,
+            state.debug.debug_words,
+            state.debug.debug_typo_matcher,
         )
 
         state.add_to_graveyard(

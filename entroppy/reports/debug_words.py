@@ -165,7 +165,7 @@ def _collect_words_from_state(
     words: set[str] = set()
 
     # Collect from stage2_word_events
-    for event in state.stage2_word_events:
+    for event in state.debug.stage2_word_events:
         _add_word_if_debugged(event.word, debug_words, words)
 
     # Collect from debug_trace
@@ -173,22 +173,22 @@ def _collect_words_from_state(
         _add_word_if_debugged(entry.word, debug_words, words)
 
     # Collect from pattern extractions
-    for extraction in state.pattern_extractions:
+    for extraction in state.debug.pattern_extractions:
         for _, word, _ in extraction.occurrences:
             _add_word_if_debugged(word, debug_words, words)
 
     # Collect from pattern validations
-    for validation in state.pattern_validations:
+    for validation in state.debug.pattern_validations:
         if validation.replaces:
             for _, word in validation.replaces:
                 _add_word_if_debugged(word, debug_words, words)
 
     # Collect from platform conflicts
-    for conflict in state.platform_conflicts:
+    for conflict in state.debug.platform_conflicts:
         _add_word_if_debugged(conflict.word, debug_words, words)
 
     # Collect from ranking info
-    for ranking in state.ranking_info:
+    for ranking in state.debug.ranking_info:
         _add_word_if_debugged(ranking.word, debug_words, words)
 
     return words
@@ -212,7 +212,7 @@ def _build_word_lifecycle_from_state(
     iterations_map: dict[int, IterationData] = {}
 
     # Add Stage 2 events (iteration 0)
-    word_stage2_events = [e for e in state.stage2_word_events if e.word == word]
+    word_stage2_events = [e for e in state.debug.stage2_word_events if e.word == word]
     if word_stage2_events:
         if 0 not in iterations_map:
             iterations_map[0] = IterationData(iteration=0)
@@ -227,13 +227,13 @@ def _build_word_lifecycle_from_state(
         iterations_map[iteration].solver_events.append(entry)
 
     # Add pattern extractions that involve this word
-    _add_extractions_to_iterations(word, state.pattern_extractions, iterations_map)
+    _add_extractions_to_iterations(word, state.debug.pattern_extractions, iterations_map)
 
     # Add pattern validations that involve this word
-    _add_validations_to_iterations(word, state.pattern_validations, iterations_map)
+    _add_validations_to_iterations(word, state.debug.pattern_validations, iterations_map)
 
     # Add platform conflicts for this word
-    _add_conflicts_to_iterations(word, state.platform_conflicts, iterations_map)
+    _add_conflicts_to_iterations(word, state.debug.platform_conflicts, iterations_map)
 
     return iterations_map
 
@@ -283,7 +283,7 @@ def _generate_word_report(
             write_iteration_section(iter_data, iteration, f, include_conflict_details=False)
 
         # Write ranking info
-        word_ranking_info = [r for r in state.ranking_info if r.word == word]
+        word_ranking_info = [r for r in state.debug.ranking_info if r.word == word]
         if word_ranking_info:
             write_section_header(f, "STAGE 7: RANKING")
             for ranking in word_ranking_info:

@@ -4,9 +4,9 @@ from typing import Any
 
 from tqdm import tqdm
 
-from entroppy.core import BoundaryType
 from entroppy.core.boundaries import (
     BoundaryIndex,
+    BoundaryType,
     is_substring_of_any,
     would_trigger_at_end,
     would_trigger_at_start,
