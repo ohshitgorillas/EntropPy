@@ -26,26 +26,17 @@ from entroppy.utils.suffix_array import SubstringIndex
 class TestPlatformSubstringConflicts:
     """Tests for platform substring conflict detection and resolution behavior."""
 
-    def test_suffix_array_finds_shorter_in_longer(self):
-        """Suffix array finds shorter typo when querying for it
-        (finds ":aemr" when querying "aemr")."""
-        formatted_typos = ["aemr", ":aemr"]
-        sa = SubstringIndex(formatted_typos)
-        matches = sa.find_conflicts("aemr")
-        assert 1 in matches
+    def test_suffix_array_finds_shorter_in_longer(self, nested_formatted_typos):
+        """Querying the shorter typo reports every longer entry containing it,
+        and never the entry equal to the query itself."""
+        sa = SubstringIndex(nested_formatted_typos)
+        assert sa.find_conflicts("aemr") == [1, 2, 3]
 
-    def test_suffix_array_finds_contained_typo(self):
-        """Suffix array finds contained typo when querying for the containing typo
-        (finds "aemr" when querying ":aemr").
-
-        When processing ":aemr", we need to check if "aemr" is a substring.
-        The suffix array query for ":aemr" MUST return "aemr" (index 0)
-        to correctly detect the conflict.
-        """
-        formatted_typos = ["aemr", ":aemr"]
-        sa = SubstringIndex(formatted_typos)
-        matches = sa.find_conflicts(":aemr")
-        assert 0 in matches, "Should find 'aemr' (index 0) when querying ':aemr'"
+    def test_suffix_array_finds_contained_typo(self, nested_formatted_typos):
+        """Querying a longer typo reports the shorter entry it contains,
+        and never the entry equal to the query itself."""
+        sa = SubstringIndex(nested_formatted_typos)
+        assert sa.find_conflicts("baemr") == [0]
 
     @pytest.mark.slow
     def test_qmk_detects_colon_prefix_substring_conflict(self, tmp_path):

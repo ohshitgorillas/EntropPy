@@ -23,6 +23,12 @@ def log_capture():
     logger.remove(handler_id)
 
 
+@pytest.fixture
+def nested_formatted_typos() -> list[str]:
+    """Four formatted typos: entry 0 is a substring of entries 1, 2 and 3."""
+    return ["aemr", "baemr", "caemr", "daemr"]
+
+
 def _create_test_config(
     tmp_path,
     words="the",
