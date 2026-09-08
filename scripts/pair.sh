@@ -70,10 +70,11 @@
 #   outright when the main checkout has no build to link, because link_tooling
 #   skips a missing source in silence and the failure would surface as a whole
 #   suite erroring for no stated reason.
-# * The gate is `pre-commit run --all-files`; there is no Makefile here. It
-#   works inside a worktree only because link_tooling has put `venv` there:
-#   .pre-commit-config.yaml invokes ./venv/bin/pytest, ./venv/bin/vulture and
-#   ./venv/bin/xenon by relative path.
+# * The gate is `venv/bin/pre-commit run --all-files`; there is no Makefile
+#   here. Both halves of that path matter: pre-commit itself is not on PATH,
+#   only in the venv, and .pre-commit-config.yaml then invokes ./venv/bin/pytest,
+#   ./venv/bin/vulture and ./venv/bin/xenon by relative path. Both resolve only
+#   because link_tooling has put `venv` in the tree.
 # * macOS has no flock(1). The merge lock is shlock(1), which is advisory by
 #   pidfile and does its own liveness check on a stale lock.
 # * Python only. No node runner, no npx, no --no-cov: pyproject.toml sets
@@ -209,7 +210,7 @@ tree_files() {   # tree_files <tree>
   {
     git -C "$tree" log --first-parent --no-merges --name-only --pretty=format: "$from"..HEAD
     dirty_files "$tree"
-  } | grep -Ev '^(venv|)$' | sort -u
+  } | grep -Ev '^(venv)?$' | sort -u
 }
 
 # The disjoint-path rule, enforced rather than trusted. It is what makes the
@@ -229,13 +230,18 @@ lane_check() {   # lane_check <tree> spec|impl
 commit_tree() {   # commit_tree <tree> <message>
   local tree=$1 msg=$2
   # "is there anything here" asks dirty_files, not `status`, so the venv link
-  # does not count as work — and `.gitignore` spells it with a trailing slash,
-  # so `add -A -- .` cannot stage it either. It asks about uncommitted work
-  # only: on a re-run the last run's commits are already in, and `git commit`
-  # with nothing staged would abort the script.
+  # does not count as work. It asks about uncommitted work only: on a re-run
+  # the last run's commits are already in, and `git commit` with nothing
+  # staged would abort the script.
   if [ -z "$(dirty_files "$tree")" ]; then echo "  $tree: nothing to commit"; return 0; fi
   if [ "$DRY" = 1 ]; then echo "  would commit: $tree — $msg"; return 0; fi
-  git -C "$tree" add -A -- .
+  # The venv link is held out by pathspec, not by .gitignore. That rule is
+  # `venv/` (.gitignore:163) and a trailing slash matches a directory, never a
+  # symlink to one — so a plain `add -A -- .` stages the link as mode 120000
+  # and it rides the spec commit onto dev at the merge. dirty_files drops it
+  # from the lane check for the same reason, so nothing downstream catches it.
+  # The extension link needs no exemption: `*.so` (.gitignore:15) has no slash.
+  git -C "$tree" add -A -- . ':(exclude)venv'
   # pre-commit runs the full gate set here, from inside the worktree; the
   # PYTHONPATH is what points it at this tree's code rather than the main one.
   in_tree "$tree" git commit -m "$msg"
@@ -684,7 +690,7 @@ EOF
   fi
 
   say "[5/6] pre-commit run --all-files"
-  if ! in_tree "$SPEC_DIR" pre-commit run --all-files; then
+  if ! in_tree "$SPEC_DIR" venv/bin/pre-commit run --all-files; then
     cat >&2 <<EOF
 
 FAIL: the gate is red in the combined tree. dev is untouched and both trees
@@ -708,8 +714,14 @@ EOF
   say "[6/6] land on dev"
   git merge --ff-only "$SPEC_BR" \
     || die "dev will not fast-forward to $SPEC_BR — the main checkout may have local changes over the same files."
-  git worktree remove "$SPEC_DIR"
-  git worktree remove "$IMPL_DIR"
+  # --force, as do_abort already uses: link_tooling put a `venv` symlink in
+  # each tree, .gitignore's `venv/` has a trailing slash and does not match a
+  # symlink, so git sees an untracked file and refuses a plain remove — after
+  # step 6 has already moved dev, leaving both trees and branches behind with
+  # nothing to clean them up. What it refuses over is this script's own
+  # scaffolding; anything the trees really wrote is in the commit dev just took.
+  git worktree remove --force "$SPEC_DIR"
+  git worktree remove --force "$IMPL_DIR"
   git branch -d "$SPEC_BR" "$IMPL_BR" >/dev/null
   rm -f "$BASE_FILE" "$RED_FILE"
 
