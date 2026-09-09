@@ -1,0 +1,286 @@
+slug: lane-misfires
+kind: new
+brief:
+> - git remote -v — subcommand not on the read list
+> - unbalanced-quote misfires — _mask doesn't understand backslash escapes, so grep "\"\"\"" and an apostrophe in a commit body both trip it
+> - cd with arguments — segments don't split on a newline, so cd <dir> swallows the next line
+> Fold it in
+> HOW ARE THOSE NOT IN THE FUCKING PROVIDED SCOPE
+
+1. Joining a second command onto a `git commit` line with a newline leaves
+   that second command's own verdict standing, while a newline inside the
+   commit message joins nothing. Over the eight commands
+   `git commit -m "it's here"` + newline + C and
+   `git commit -m "note` + newline + C + `"`, for C each of
+   `sed -i 's/a/b/' tests/t.py`, `echo x > tests/t.py`, `cat tests/t.py` and
+   `venv/bin/pytest tests/t.py -q`, the refused subset is exactly
+   `git commit -m "it's here"` + newline + `sed -i 's/a/b/' tests/t.py` and
+   `git commit -m "it's here"` + newline + `echo x > tests/t.py`.
+   kills: an implementation that decides a whole multi-line command from its
+     first two words, so any line beginning `git commit` or `git add`
+     certifies every line beneath it and a test file is rewritten by hand
+     under a commit's name.
+   bite: the refused subset is empty at HEAD, where the line requires those
+     two. `venv/bin/python <probe>` under the session scratchpad loading
+     `.claude/hooks/tests-lane.py` and `lane_paths.py` by path, ROOT taken as
+     the module's own `self_test()` expression
+     `lane_paths._checkout_root(os.path.dirname(os.path.abspath(__file__)))`
+     = `/Users/atom/entroppy`, then
+     `tl.verdict("Bash", {"command": c}, {"cwd": ROOT})`:
+       C alone:  refused for `sed -i 's/a/b/' tests/t.py` and
+                 `echo x > tests/t.py`; None for `cat tests/t.py` and
+                 `venv/bin/pytest tests/t.py -q`
+       joined ( `git commit -m "it's here"` + newline + C ):  None for all four
+       inside the message ( `git commit -m "note` + nl + C + `"` ):  None for
+                 all four
+     Every refusal was the same string; no other value appeared. So the
+     message-internal family already holds at HEAD and the joined family
+     supplies the whole of the bite. Measured at d94fdf6; both all-one-way
+     families re-checked in a second independently loaded run, reproducing
+     None for all four in each. No call raised.
+   existing: none. `grep -rln 'free_bash\|lane_paths\|shell_mask\|md-by-tool\|
+     md_by_tool\|tests-lane\|tests_lane\|metered_rules\|read-volume\|
+     read_volume\|budget_selftest' tests/` exited 1 with no output, so nothing
+     under `tests/` exercises this surface at all. `grep -n 'bash('
+     .claude/hooks/tests-lane.py` printed seven single-line commands; none
+     holds a newline and none holds a heredoc opener, so neither family above
+     appears there.
+
+2. What a command substitution would run decides whether `md-by-tool` refuses
+   it, and the quoting decides only whether it would run at all. Over the
+   twelve commands `echo hi $(I)`, `echo hi "$(I)"` and `echo hi '$(I)'`, for
+   I each of `cp scratch.md docs/plan.md`, `printf y > docs/new.md`,
+   `ls /tmp` and `wc -l /tmp/notes.txt`, the refused subset is exactly the
+   bare and double-quoted forms of `cp scratch.md docs/plan.md` and of
+   `printf y > docs/new.md`.
+   kills: an implementation that looks for the write only outside quoted
+     spans, so a pair of double quotes buys a free pass for a copy the shell
+     performs and a doc is overwritten with no markdown gate having seen it.
+   bite: two of the four required refusals are present at HEAD and two are
+     not. `venv/bin/python <probe>` loading `.claude/hooks/md-by-tool.py` by
+     path, then `mbt.verdict(c, mbt.ROOT)` with `mbt.ROOT` =
+     `/Users/atom/entroppy`:
+       bare:  refused for `cp scratch.md docs/plan.md` and
+              `printf y > docs/new.md`; None for `ls /tmp` and
+              `wc -l /tmp/notes.txt`
+       double-quoted:  None for all four
+       single-quoted:  None for all four
+     So the two double-quoted refusals supply the whole of the bite, and the
+     single-quoted forms of the same two texts must stay unrefused, the shell
+     running nothing inside single quotes. Measured at d94fdf6; the
+     single-quoted family re-checked in a second independently loaded run,
+     reproducing None for all four. No call raised.
+   existing: partial, and only for one member. The `grep -rln` over `tests/`
+     in line 1 exited 1. `grep -n 'MSG\|EOF\|cp scratch'
+     .claude/hooks/md-by-tool.py` printed eight corpus rows, of which one is
+     the bare `echo hi $(cp scratch.md docs/plan.md)` (`:323`) carrying the
+     comment "a live substitution: free_bash bans these in is_free_bash, not
+     _seg_ok". `grep -n '\$('` over the same file returns that row and one
+     docstring line and nothing else, so the other eleven commands of this
+     set appear in neither list.
+
+3. A backslash-escaped quote opens no heredoc, and a heredoc opener that is
+   real does. Over the five commands `echo "a \" <<EOF b"` + newline + C for
+   C each of `cp scratch.md docs/plan.md`, `printf y > docs/new.md`,
+   `wc -l CLAUDE.md` and `ls /tmp`, together with
+   `cat <<EOF` + newline + `cp scratch.md docs/plan.md` + newline + `EOF`,
+   the refused subset is exactly the two carrying
+   `cp scratch.md docs/plan.md` and `printf y > docs/new.md` after the
+   escaped quote.
+   kills: an implementation that tracks quote characters without reading
+     backslashes, so the `\"` closes a span the shell keeps open, the `<<EOF`
+     behind it reads as a live opener, and every line below is discarded as a
+     heredoc body — for a markdown gate, a copy onto a doc that is never
+     looked at.
+   bite: the refused subset is empty at HEAD, where the line requires those
+     two. Same probe and same call as line 2:
+       after the escaped quote ( `echo "a \" <<EOF b"` + nl + C ):  None for
+              all four second lines
+       inside a real heredoc body ( `cat <<EOF` + nl +
+              `cp scratch.md docs/plan.md` + nl + `EOF` ):  None
+       the same four without the escape ( `echo "a <<EOF b"` + nl + C ):
+              refused for `cp scratch.md docs/plan.md` and
+              `printf y > docs/new.md`; None for `wc -l CLAUDE.md` and
+              `ls /tmp`
+     So `cp scratch.md docs/plan.md` is carried at both verdicts — refused
+     behind the escaped quote, unrefused inside a real body, which
+     `CLAUDE.md` states as "a path named only inside a heredoc body is
+     prose" — and both required refusals already exist at HEAD one backslash
+     away. The real-heredoc member measured with 2 literal newlines. Measured
+     at d94fdf6; no call raised.
+   existing: none. The `grep -rln` over `tests/` in line 1 exited 1, and
+     `grep -n '\\"' .claude/hooks/md-by-tool.py` printed no row: no command in
+     either corpus list carries a backslash-escaped quote.
+
+4. A newline inside a balanced quoted span is data, and the same text outside
+   one is a second command. Over the five commands `cd "/tmp/x` + newline +
+   C + `"` for C each of `sed -n '1,5p' x`, `wc -l CLAUDE.md`,
+   `rm -rf /tmp/y` and `echo hi $(ls)`, together with
+   `cd /tmp/x` + newline + `rm -rf /tmp/y`, the free subset is exactly the
+   three quoted forms carrying `sed -n '1,5p' x`, `wc -l CLAUDE.md` and
+   `rm -rf /tmp/y`.
+   kills: an implementation that carries quote state along a line but not
+     across the boundary between two, so the span ends at the newline, both
+     fragments are unbalanced, and an ordinary search is charged as
+     unparsable — a charge that names no token the caller typed and cannot be
+     acted on.
+   bite: the free subset is empty at HEAD, where the line requires those
+     three. `venv/bin/python <probe>` loading `.claude/hooks/free_bash.py` by
+     path, then `fb.is_free_bash(c)` and `fb.reason_metered(c)`:
+       `cd "/tmp/x` + nl + `sed -n '1,5p' x"`  -> False, 'unparsable command'
+       `cd "/tmp/x` + nl + `wc -l CLAUDE.md"`  -> False, 'unparsable command'
+       `cd "/tmp/x` + nl + `rm -rf /tmp/y"`    -> False, 'unparsable command'
+       `cd "/tmp/x` + nl + `echo hi $(ls)"`    -> False, '`$(` is never
+                                                  read-only'
+       `cd /tmp/x` + nl + `rm -rf /tmp/y`      -> False, '`rm` not on the
+                                                  free list'
+     So `rm -rf /tmp/y` is carried at both verdicts — free inside the sole
+     quoted argument to `cd`, where no `rm` runs, and metered as a second
+     command outside it, where one does. The last two members already hold at
+     HEAD and the first three supply the whole of the bite. Measured at
+     d94fdf6, each input's newline count printed to confirm the separator was
+     a newline character; the all-one-way quoted family re-checked in a second
+     independently loaded run reproducing False and the same reasons. No call
+     raised.
+   existing: none for this set. The `grep -rln` over `tests/` in line 1
+     exited 1. `grep -n '\\n' .claude/hooks/budget_selftest.py` printed four
+     command rows carrying a newline (`:208-211`) — three joining two commands
+     and one backslash-continuation — and none places the newline inside a
+     quoted span. The pairwise sweep at `:302-324` joins corpus rows with a
+     newline between two commands, which is this line's fifth member's case
+     and excludes newline-bearing rows by construction (`:302`); nothing there
+     or elsewhere puts a newline inside a quoted argument.
+
+public entry points
+-------------------
+Grepped with `grep -n '^def \|^class ' .claude/hooks/*.py`. One addition;
+every existing name keeps its signature.
+
+  # .claude/hooks/shell_mask.py — new
+  def _segments(command):
+      """A command's segments: continuations joined, then the masked view cut
+      on a newline, `&&`, `||`, `;` or `|`. Returns (masked_part, orig_part)
+      pairs, the shape free_bash._split returns, or None when the command's
+      quotes never close."""
+
+  # unchanged, and the surfaces the lines are taken at
+  def verdict(name: str, tool_input: dict, payload: dict, free=None, lane=None) -> str | None:
+      """Why this call is refused, or None to let it through."""   # tests-lane:142, reviews-lane:150
+  def verdict(cmd: str, cwd: str) -> str | None:
+      """Why this command is refused, or None to let it through."""   # md-by-tool:277
+  def is_free_bash(cmd, note=None): ...        # free_bash:414
+  def reason_metered(cmd): ...                 # free_bash:441
+  def rule_for(name, tool_input): ...          # metered_rules:72
+  def _bash_paths(command, cwd): ...           # read-volume:78
+
+`metered_rules.rule_for` and `read-volume._bash_paths` carry no behavior line.
+Both are advisory-only hooks that never free, deny or meter. `rule_for` is
+measured correct at HEAD for every shape this change touches — None for a
+quoted message naming `-n`, and the gate-bypass string for a `--no-verify` on
+a second line — so a line over it would have no bite. `_bash_paths` does
+invent one path out of a quoted multi-line message, but the value is a nag
+inside an advisory the hook already wraps in a bare `except Exception`. Both
+are on the plan's touched list and both are covered by their own
+`--self-test`.
+
+venue and brief coverage
+------------------------
+Every line is a delta to an existing self-test corpus, not a new test under
+`tests/`: line 1 to the bash list in `.claude/hooks/tests-lane.py:215-221`,
+lines 2 and 3 to the `deny`/`allow` lists in
+`.claude/hooks/md-by-tool.py:311-353`, line 4 to `ALLOWLIST_CASES` in
+`.claude/hooks/budget_selftest.py:141`. Each corpus is run by its own module
+under `--self-test`. No corpus row hardcodes a checkout path: each module
+supplies its own root the way its `self_test` already does
+(`docs/testing.md`:37, rule 16).
+
+Sentence 3 of the brief, the newline segments, is line 1 — both halves of it:
+the verdict that was lost across a newline, and the multi-line commit message
+that must keep passing, which is the carve-out `tests-lane.py:27-30` and
+`CLAUDE.md` both promise. The owner's revision `> Fold it in` ruled the quoted
+command substitution into this work, and that is line 2. Line 3 is the
+`md-by-tool` half of sentence 2's escape blindness.
+
+Three of the brief's cases carry no line because each already has a test, and
+all three are rows of `.claude/hooks/budget_selftest.py`:
+  - sentence 1, `git remote -v`: `:233`, `("git remote -v", True)`, one of the
+    fifteen `git remote` rows at `:232-246` — six reading forms free, nine
+    writing forms each metered with its own subcommand as the deciding token.
+  - sentence 2's triple-quote grep: `:205`,
+    `('grep "\\"\\"\\"" entroppy/core/config.py', True)` — the brief's command
+    verbatim, declared free.
+  - sentence 2's apostrophe: `:204`,
+    `("""grep -n 'it'\\''s here' CLAUDE.md""", True)`, with `:202`
+    (`'grep -n "say \\"hi\\" now" CLAUDE.md'`) covering the escaped-quote form
+    alongside it.
+All three shipped in commit d94fdf6, and a behavior with an existing test does
+not take a line.
+
+algorithm and data facts
+------------------------
+No generator algorithm bears on this and `docs/ALGORITHMS.md` has no reference
+to give: the surface is agent tooling, and the generator's behavior, interface
+and output are identical before and after. The normative descriptions this
+change amends are `.claude/skills/change-budget/SKILL.md` (its free list and
+its misfire list) and the module docstrings at
+`.claude/hooks/shell_mask.py:2-23`, `.claude/hooks/md-by-tool.py:18-40` and
+`.claude/hooks/tests-lane.py:16-30` — the last stating the promise line 1
+narrows and the carve-out that keeps it.
+
+The rule line 2 pins is `CLAUDE.md`'s, under Repo rules: `md-by-tool` "asks per
+segment whether a markdown file is *written*, not whether one is named", and
+"a read passes whatever the change budget makes of it". Commit a6303f0 is that
+fix. So the quoting decides only whether the substitution would run — single
+quotes running nothing — and what it would run decides the verdict. One
+residual is left unpinned and untouched by this change: at HEAD
+`echo hi $(wc -l CLAUDE.md)` is refused although it only reads, while
+`echo hi $(wc -l /tmp/notes.txt)` is not, so the refusal turns on the path and
+not on a parse failure. It is the same class as a6303f0 and outside this
+brief's four; it is named here so the block is not read as endorsing it.
+
+Line 3's real-heredoc member rests on `CLAUDE.md`'s "a path named only inside
+a heredoc body is prose". That does not contradict keeping an unquoted body
+visible: the shell expands such a body but runs no command in it, so a bare
+`cp` line inside `<<EOF` copies nothing, while a `$(...)` inside the same body
+would run.
+
+No runtime input under `settings/` bears on this. The one data input is the
+command string itself. `entroppy/rust_ext.abi3.so` is not load-bearing: every
+module involved is pure Python and imports nothing from `entroppy/`.
+
+Documented edge cases the behavior has to survive: `<<` and `<<-` both open a
+heredoc; a terminator may be bare, single-quoted or double-quoted; `<<-`
+permits an indented terminator; an opener whose terminator never arrives
+leaves the rest of the command as body; a backslash-continued line is one
+command, not two; and a quoted span that never closes makes the command
+unreadable, which is refused rather than allowed.
+
+applicable fixtures
+-------------------
+None under `tests/`. The `grep -rln` in line 1's `existing:` exited 1 with no
+output, and the only conftest under `tests/` is `tests/integration/conftest.py`,
+which nothing here reaches. The corpora the lines are delivered to are named
+under venue above.
+
+changelog entry
+---------------
+No entry. Agent infrastructure: the generator's behavior, interface and output
+are identical before and after, and `CHANGELOG.md` records what a user of
+EntropPy would notice. Same disposition as commits a6303f0 and d94fdf6, the
+two previous changes to these hooks.
+
+--- spec-reviewer READY ---
+READY
+discriminates: differential on all four surfaces - each line now carries one command text at both verdicts (the second command joined vs. inside the commit message; `cp scratch.md docs/plan.md` double-quoted vs. single-quoted; the same copy behind an escaped quote vs. inside a real heredoc body; `rm -rf /tmp/y` inside the quoted `cd` argument vs. outside it)
+
+1  carried  KEEP  eight commands, `git commit -m "it's here"` + newline + C and `git commit -m "note` + newline + C + `"` for four C -> refused subset is exactly the joined `sed -i 's/a/b/' tests/t.py` and `echo x > tests/t.py`; the first-two-words implementation fails it at the joined `sed -i 's/a/b/' tests/t.py`, which it certifies; bite: joined family None for all four at HEAD against the two refusals required.
+2  KEEP  twelve commands `echo hi $(I)`, `echo hi "$(I)"`, `echo hi '$(I)'` over four inner commands -> refused subset is exactly the bare and double-quoted forms of `cp scratch.md docs/plan.md` and `printf y > docs/new.md`; the implementation that looks for the write only outside quoted spans fails it at `echo hi "$(cp scratch.md docs/plan.md)"`; bite: double-quoted None for all four at HEAD against the two refusals required, single-quoted None as the line requires.
+3  KEEP  four commands `echo "a \" <<EOF b"` + newline + C, plus `cat <<EOF` + newline + `cp scratch.md docs/plan.md` + newline + `EOF` -> refused subset is exactly the two writes after the escaped quote; the backslash-blind quote tracker fails it at `echo "a \" <<EOF b"` + newline + `cp scratch.md docs/plan.md`, which it discards as heredoc body; bite: refused subset empty at HEAD against the two required, and the real-heredoc member None at HEAD as CLAUDE.md's "a path named only inside a heredoc body is prose" requires.
+4  KEEP  four commands `cd "/tmp/x` + newline + C + `"` plus `cd /tmp/x` + newline + `rm -rf /tmp/y` -> free subset is exactly the three quoted forms carrying `sed -n '1,5p' x`, `wc -l CLAUDE.md` and `rm -rf /tmp/y`; the implementation that drops quote state at the newline fails it at `cd "/tmp/x` + newline + `sed -n '1,5p' x"`, charged 'unparsable command'; bite: free subset empty at HEAD against the three required, the unquoted join already metered.
+
+null stub: the three hooks present with their exports named - `tests-lane.verdict` and `md-by-tool.verdict` returning None for every command, `free_bash.is_free_bash` returning False and `reason_metered` returning "" - so nothing is ever refused and nothing is ever free.
+  satisfies: none   fails: 1, 2, 3, 4
+hard-coded stub: one text-keyed table per hook - md-by-tool refuses any command whose text contains `cp scratch.md docs/plan.md` or `printf y > docs/new.md`, free_bash meters any command whose text contains `$(` or `rm`, tests-lane refuses any command whose text contains `sed -i` or `> tests/` - with no masking, no segmentation and no quote, backslash, heredoc or newline handling anywhere.
+  satisfies: none   fails: 1, 2, 3, 4 - every line holds one command text at both verdicts, so no table keyed on the text can answer for both members.
+
+survives: 4
