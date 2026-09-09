@@ -190,6 +190,25 @@ ALLOWLIST_CASES = [
     ("PYTHONPATH=$(pwd) venv/bin/pytest -q", True),
     ("make -C $(git rev-parse --show-toplevel) check", True),
     ("ls $(cat /etc/passwd)", False, "$("),
+    # quoting a substitution does not spend it: the shell still runs it
+    ('ls "$(cat /etc/passwd)"', False, "$("),
+    ("ls '$(cat /etc/passwd)'", False, "$("),
+    ('echo hi "$(id)"', False, "$("),
+    ('grep "`id`" x', False, "`"),
+    ('git diff "--output=/tmp/x"', False, "--output"),
+    # quoting: what the shell has already closed is closed, however written
+    ("grep -n 'version' CLAUDE.md", True),
+    ('grep -n "version" CLAUDE.md', True),
+    ('grep -n "say \\"hi\\" now" CLAUDE.md', True),
+    ("""grep -n "it's here" CLAUDE.md""", True),
+    ("""grep -n 'it'\\''s here' CLAUDE.md""", True),
+    ('grep "\\"\\"\\"" entroppy/core/config.py', True),
+    ("grep -n 'version CLAUDE.md", False, "unbalanced"),
+    # a newline joins two commands; the second is not the first's argument
+    ("cd /Users/atom/entroppy\nwc -l CLAUDE.md", True),
+    ("cd /Users/atom/entroppy\nsudo ls", False, "sudo"),
+    ("grep -n x f\nrm -rf /", False, "rm"),
+    ("grep -rn version \\\n  pyproject.toml", True),
     # make: -C takes a directory, which is not a target
     ("make -C /tmp/x check", True),
     ("make -C /x mutate", False, "mutate"),
@@ -208,6 +227,23 @@ ALLOWLIST_CASES = [
     ("git branch -D main", False, "-D"),
     ("git worktree list", True),
     ("git worktree remove x", False, "remove"),
+    # git remote: the same shape as branch and worktree above — the listing and
+    # reading forms read, and a charge names the subcommand that was typed
+    ("git remote", True),
+    ("git remote -v", True),
+    ("git remote --verbose", True),
+    ("git remote get-url origin", True),
+    ("git remote show origin", True),
+    ("git remote -n show origin", True),
+    ("git remote add origin https://example.invalid/x.git", False, "add"),
+    ("git remote rename origin up", False, "rename"),
+    ("git remote remove origin", False, "remove"),
+    ("git remote rm origin", False, "rm"),
+    ("git remote set-head origin -a", False, "set-head"),
+    ("git remote set-branches origin main", False, "set-branches"),
+    ("git remote set-url origin https://example.invalid/y.git", False, "set-url"),
+    ("git remote prune origin", False, "prune"),
+    ("git remote update", False, "update"),
     ("git check-ignore -v docs/x.md", True),
     ("git diff --output=/tmp/x", False, "--output"),
     # unchanged: a shell loop is not parsed, so it still meters
@@ -229,8 +265,108 @@ def _allowlist_checks():
     return ok
 
 
+# --- swept relations -------------------------------------------------------
+# The rows above enumerate their own inputs, so a table keyed on the commands
+# this file names satisfies them. These four generate theirs instead: the
+# escape count, every ordered pair of corpus rows, every banned substring, and
+# the heredoc body's text. Each reports one line naming the first miss, because
+# a sweep that prints a line per case buries the rest of the run.
+
+SWEEP_FILE = "pyproject.toml"
+#: heredoc bodies: prose carrying an apostrophe, a backtick, both, neither
+HEREDOC_BODIES = ("it doesn't fail", "uses `id` here",
+                  "it doesn't use `id`", "plain body")
+#: the unquoted half appends a substitution, and the charge names it, so these
+#: bodies carry no banned token of their own to be named ahead of it
+HEREDOC_PLAIN = ("it doesn't fail", "plain body")
+#: (base command, free?, token its charge must carry)
+HEREDOC_BASES = (("git commit -F -", False, "git commit"),
+                 ("cat", True, None),
+                 ("grep -f - pyproject.toml", True, None),
+                 ("sort", True, None))
+
+
+def _escape_sweep():
+    """A pattern's escaped quotes do not decide the verdict, at any count."""
+    bad = []
+    for n in range(1, 7):
+        pattern = '\\"' * n
+        if not is_free_bash(f'grep -n "{pattern}" {SWEEP_FILE}'):
+            bad.append(n)
+    return [_check("escaped quotes 1..6 leave a grep free"
+                   + (f" (metered at {bad[0]})" if bad else ""), not bad)]
+
+
+def _join_pairs():
+    """Ordered pairs of corpus rows, no self-pairs, none holding a newline."""
+    rows = [c for c in ALLOWLIST_CASES if "\n" not in c[0]]
+    sample = [c for c in rows if c[1]][:6] + [c for c in rows if not c[1]][:6]
+    return [(a, b) for a in sample for b in sample if a is not b]
+
+
+def _join_sweep(free_mod):
+    """A newline joins: free exactly when the corpus declares both rows free,
+    and charged for the first row it declares metering."""
+    pairs = _join_pairs()
+    miss = [(a[0], b[0]) for a, b in pairs
+            if is_free_bash(a[0] + "\n" + b[0]) is not (a[1] and b[1])]
+    ok = [_check(f"{len(pairs)} newline joins match the corpus's declared verdicts"
+                 + (f" (first miss: {miss[0]})" if miss else ""), not miss)]
+    banned = free_mod.BANNED_SUBSTR
+    tokened = [(a, b) for a, b in pairs if not (a[1] and b[1])]
+    tokened = [(a, b) for a, b in tokened
+               if not any(len(c) > 2 and c[2] in banned for c in (a, b))]
+    bad = []
+    for a, b in tokened:
+        first = a if not a[1] else b
+        if len(first) > 2 and first[2] not in reason_metered(a[0] + "\n" + b[0]):
+            bad.append((a[0] + " | " + b[0], first[2]))
+    ok.append(_check(f"{len(tokened)} metering newline joins name the first "
+                     f"metering row's token"
+                     + (f" (first miss: {bad[0]})" if bad else ""), not bad))
+    return ok
+
+
+def _quoted_ban_sweep(free_mod):
+    """Every banned substring is banned inside quotes too, and names itself."""
+    bad = []
+    for token in free_mod.BANNED_SUBSTR:
+        for quote in ('"', "'"):
+            cmd = f"grep -n {quote}{token}x{quote} {SWEEP_FILE}"
+            if is_free_bash(cmd) or token not in reason_metered(cmd):
+                bad.append(cmd)
+    return [_check(f"{len(free_mod.BANNED_SUBSTR) * 2} quoted banned tokens "
+                   f"still meter and name themselves"
+                   + (f" (first miss: {bad[0]})" if bad else ""), not bad)]
+
+
+def _heredoc_sweep():
+    """A quoted-terminator body is prose; an unquoted one the shell expands."""
+    bad = []
+    for base, want_free, token in HEREDOC_BASES:
+        for body in HEREDOC_BODIES:
+            quoted = f"{base} <<'EOF'\n{body}\nEOF"
+            if is_free_bash(quoted) is not want_free:
+                bad.append(quoted)
+            elif token and token not in reason_metered(quoted):
+                bad.append(quoted)
+        for body in HEREDOC_PLAIN:
+            live = f"{base} <<EOF\n{body} $(cat /etc/passwd)\nEOF"
+            if is_free_bash(live) or "$(" not in reason_metered(live):
+                bad.append(live)
+    cases = len(HEREDOC_BASES) * (len(HEREDOC_BODIES) + len(HEREDOC_PLAIN))
+    return [_check(f"{cases} heredocs leave their opening command's charge alone"
+                   + (f" (first miss: {bad[0]!r})" if bad else ""), not bad)]
+
+
+def _relation_checks():
+    free_mod = _load("free_bash")
+    return (_escape_sweep() + _join_sweep(free_mod)
+            + _quoted_ban_sweep(free_mod) + _heredoc_sweep())
+
+
 def self_test():
-    ok = _budget_checks() + _allowlist_checks()
+    ok = _budget_checks() + _allowlist_checks() + _relation_checks()
     print(f"\n{sum(ok)}/{len(ok)} passed")
     return 0 if all(ok) else 1
 

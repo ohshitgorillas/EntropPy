@@ -13,7 +13,7 @@ Closed allowlist in `.claude/hooks/free_bash.py`; one unrecognized stage meters 
 
 - **Verification** — `pytest`, `mypy`, `pylint`, `vulture`, `xenon`, `radon`, `bandit`, `ruff check`, `ruff format --check`, `black --check`, `isort --check-only`, `pre-commit run` (any args), `python .pre-commit-hooks/check_*.py` by relative path, `cargo check|clippy|test|tree|metadata`.
 - **Investigation** — `grep`, `sed -n`, `ls`, `find`, `cat`, `jq`, `diff`, `wc`, `cut`, `column`, checksums, and read-only `git log`/`show`/`diff`/`blame`/`status`/`ls-files`/`check-ignore`, even piped or redirected to `/dev/null` or the scratchpad.
-- **Plumbing** — `cd <path>`, a segment that is only `VAR=…` assignments, `set -a`, `source venv/bin/activate`, `$(pwd)`, `$(git rev-parse --show-toplevel)`, `make -C <dir> <free target>`, `git branch` without `-d`/`-D`/`-m`/`-f`, `git worktree list`. Loopback GETs are free: `curl -s http://127.0.0.1:<port>/… | jq`.
+- **Plumbing** — `cd <path>`, a segment that is only `VAR=…` assignments, `set -a`, `source venv/bin/activate`, `$(pwd)`, `$(git rev-parse --show-toplevel)`, `make -C <dir> <free target>`, `git branch` without `-d`/`-D`/`-m`/`-f`, `git worktree list`, `git remote` in its listing and reading forms (bare, `-v`, `--verbose`, `get-url`, `show`) but never `add`/`rename`/`remove`/`rm`/`set-head`/`set-branches`/`set-url`/`prune`/`update`. Loopback GETs are free: `curl -s http://127.0.0.1:<port>/… | jq`.
 
 `venv/bin/…` and `.venv/bin/…` both resolve: the parser strips the path and reads the binary name. This repo's is `venv/`.
 
@@ -22,10 +22,12 @@ Closed allowlist in `.claude/hooks/free_bash.py`; one unrecognized stage meters 
 Scan every Bash string before sending it:
 
 - `awk` is not on the list; any pipeline containing it meters. Use `cut`, `column` or `grep -o`.
-- Every command substitution meters except `$(pwd)` and `$(git rev-parse --show-toplevel)`. `diff <(head f1) <(head f2)` is three charges.
+- Every command substitution meters except `$(pwd)` and `$(git rev-parse --show-toplevel)`. `diff <(head f1) <(head f2)` is three charges. Quotes do not spend one: `grep "$(cat f)"` and ``grep '`id`'`` cost what the bare forms cost, because the shell runs them either way, and a read whose quoted argument is literally `--output` meters with them.
+- A multi-line command is judged line by line, as an `&&` chain is. `cd <dir>` on one line and a read on the next is free; a mutator on any later line meters the command, and a backslash-continued line is one command, not two.
+- A heredoc body whose terminator is quoted (`<<'EOF'`) is prose: it does not change the charge on the command that opens it, so an apostrophe or a backtick in a commit message costs nothing on its own. An unquoted `<<EOF` body is scanned like any other text, because the shell expands it.
 - `sed` is free only in no-autoprint mode: `sed -n '10,20p'` free, `sed -E 's/…/…/'` meters.
 - Shell loops (`for … do … done`, `until …`) are never parsed and always meter. Use `diff -r -q` or an `&&` chain.
-- `--fix`, `--write` and `--diff` are banned substrings, so `ruff check --fix` meters where `ruff check` is free. The free route to the same result is `pre-commit run ruff --all-files`, which runs the fixer the config already carries.
+- `--fix`, `--write`, `--in-place` and `--output` are banned substrings, so `ruff check --fix` meters where `ruff check` is free. The free route to the same result is `pre-commit run ruff --all-files`, which runs the fixer the config already carries.
 - `--diff` meters where `--check` is the free form (`black --diff`, `ruff format --diff`).
 - `python -c`, `python script.py`, `bash script.sh` and mutating `curl` stay metered. Free equivalents: `jq` for JSON, `grep`/`sed -n` for text, the `Read` tool for files, a `.pre-commit-hooks/check_*.py` by relative path for a gate.
 - `cargo build`, `cargo install` and every `maturin` invocation meter: they produce an artifact something else then runs.

@@ -4,15 +4,20 @@
 change-budget.py owns the accounting; this owns the one question "is this shell
 command purely read-only?", kept apart so the budget's file stays under the gate.
 
-A command qualifies only when EVERY &&/;-segment and EVERY pipe-stage is a
-recognized read-only command, output goes only to /dev/null / an fd-dup / the
-session scratchpad, and there is no subshell, backtick, chained mutator, or
-file-writing flag. Operator detection is quote-aware: a `>` or `|` inside a
-quoted argument (e.g. `grep -o '<m [^>]*'`) is data, not a redirect.
+A command qualifies only when EVERY segment — split on `&&`, `;` and a newline
+the shell has not escaped — and EVERY pipe-stage is a recognized read-only
+command, output goes only to /dev/null / an fd-dup / the session scratchpad,
+and there is no subshell, backtick, chained mutator, or file-writing flag. A
+heredoc body is not a segment: it is stdin data for the command that opened it.
+Operator detection is quote-aware: a `>` or `|` inside a quoted argument (e.g.
+`grep -o '<m [^>]*'`) is data, not a redirect. The substitution ban is not
+quote-aware, and must not be: the shell runs `"$(id)"` as readily as `$(id)`.
 
 Any doubt -> it meters. A false-meter costs one report; a false-free would let a
 mutation slip past the budget, so the bias is always toward metering.
 """
+import importlib.util
+import os
 import re
 import shlex
 
@@ -71,7 +76,11 @@ SAFE_SUBST = re.compile(r'\$\((?:pwd|git rev-parse --show-toplevel)\)')
 # pre-commit runs, by relative path. Any other script is an unbounded program.
 GATE_SCRIPT = re.compile(r'^(?:\.pre-commit-hooks|scripts/gates)/check_[a-z0-9_]+\.py$')
 
-# substrings that can never appear benignly OUTSIDE quotes in a read-only command
+# substrings that can never appear benignly in a read-only command, inside
+# quotes as much as outside: quoting a substitution does not spend it. The one
+# place they are not scanned is the body of a heredoc whose terminator is
+# quoted — the one body the shell does not expand — which _mask_all blanks out
+# of the copy this list is tested against.
 BANNED_SUBSTR = ("`", "$(", "<(", ">(", "||", "--fix", "--write", "--in-place",
                  "--output")
 
@@ -102,22 +111,23 @@ def _redir_target_ok(t):
     return t == "/dev/null" or _is_scratch(t)
 
 
-def _mask(s):
-    """Replace the interior of every quoted span with 'x', preserving length and
-    all unquoted characters. Lets operator/redirect detection ignore quoted
-    data. Returns None on an unbalanced quote."""
-    res, q = [], None
-    for c in s:
-        if q:
-            res.append(c if c == q else "x")
-            if c == q:
-                q = None
-        elif c in ("'", '"'):
-            q = c
-            res.append(c)
-        else:
-            res.append(c)
-    return None if q is not None else "".join(res)
+def _load(name):
+    """Load a sibling hook module by path; they are scripts, not a package."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# Masking lives in shell_mask.py: two length-preserving views of the command,
+# one with quoted spans and heredoc bodies blanked for operator and segment
+# detection, one keeping the quotes for the banned-substring scan. It moved out
+# when this file reached the 500-line gate. `_mask` is re-exported because
+# md-by-tool.py reaches it through this module.
+_shell = _load("shell_mask")
+_mask_all = _shell._mask_all
+_mask = _shell._mask
 
 
 def _split(masked, orig, pattern):
@@ -245,6 +255,16 @@ def _git_ok(rest, note=None):
         if args and args[0] == "list":                # add/remove move trees
             return True
         return _no(note, f"`git worktree {args[0] if args else ''}`")
+    if sub == "remote":
+        # listing and reading forms read; add/rename/remove/rm/set-*/prune/
+        # update rewrite a remote. The subcommand is read before the flags, so
+        # the charge names it and not a flag that happened to come after it.
+        first = next((a for a in args if not a.startswith("-")), None)
+        if first is not None and first not in ("show", "get-url"):
+            return _no(note, f"`git remote {first}`")
+        bad = next((a for a in args if a.startswith("-")
+                    and a not in ("-v", "--verbose", "-n")), None)
+        return True if bad is None else _no(note, f"`git remote {bad}`")
     if sub == "branch":
         bad = next((a for a in args if a in GIT_BRANCH_BAD
                     or a.startswith("--set-upstream-to=")), None)
@@ -402,13 +422,15 @@ def is_free_bash(cmd, note=None):
         if not cmd or not cmd.strip():
             return _no(note, "empty command")
         cmd = SAFE_SUBST.sub("/SAFESUBST", cmd)
-        masked = _mask(cmd)
+        masked, plain = _mask_all(cmd)
         if masked is None:
             return _no(note, "unbalanced quote")
         for b in BANNED_SUBSTR:
-            if b in masked:
+            if b in masked or b in plain:
                 return _no(note, f"`{b}` is never read-only")
-        segs = [(m, o) for m, o in _split(masked, cmd, r'&&|;') if o.strip()]
+        # a segment is empty when its masked form is: only a heredoc body,
+        # blanked above, differs between the two, and a body is not a command
+        segs = [(m, o) for m, o in _split(masked, cmd, r'&&|;|\n') if m.strip()]
         if not segs:
             return _no(note, "empty command")
         return all(_seg_ok(m, o, note) for m, o in segs)
