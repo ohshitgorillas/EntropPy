@@ -233,3 +233,7 @@ state/
 
 # the worktree pair scripts/pair.sh cuts
 /.claude/worktrees/
+
+# mutmut's working copy of the tree, plus the attribution JSON
+# scripts/mutation_kills.py writes inside it
+/mutants/

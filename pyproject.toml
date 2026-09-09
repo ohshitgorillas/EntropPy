@@ -135,6 +135,12 @@ addopts = [
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
 ]
+pythonpath = ["scripts"]
+
+[tool.mutmut]
+source_paths = ["entroppy"]
+pytest_add_cli_args_test_selection = ["-m", "not slow", "tests/"]
+also_copy = ["entroppy/rust_ext.abi3.so", "settings", "scripts"]
 
 [tool.mypy]
 python_version = "3.13"
