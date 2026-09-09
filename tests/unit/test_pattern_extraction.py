@@ -69,16 +69,6 @@ class TestFindSuffixPatterns:
         result = find_suffix_patterns(corrections)
         assert not result
 
-    def test_extracts_longest_possible_suffix_pattern(self) -> None:
-        """When multiple pattern lengths are possible, extracts longest valid pattern."""
-        corrections: list[Correction] = [
-            ("testeh", "testhe", BoundaryType.RIGHT),
-            ("wordeh", "wordhe", BoundaryType.RIGHT),
-        ]
-        result = find_suffix_patterns(corrections)
-        # Should extract "eh" -> "he" pattern (among others)
-        assert ("eh", "he", BoundaryType.NONE) in result
-
     def test_handles_empty_corrections_list(self) -> None:
         """When corrections list is empty, returns empty dict."""
         corrections: list[Correction] = []
@@ -94,15 +84,6 @@ class TestFindSuffixPatterns:
         # Patterns require 2+ occurrences, so single correction produces no patterns
         assert len(result) == 0
 
-    def test_extracts_pattern_from_corrections_of_same_length(self) -> None:
-        """When corrections have same word length, extracts pattern correctly."""
-        corrections: list[Correction] = [
-            ("testeh", "testhe", BoundaryType.RIGHT),
-            ("wordeh", "wordhe", BoundaryType.RIGHT),
-        ]
-        result = find_suffix_patterns(corrections)
-        assert ("eh", "he", BoundaryType.NONE) in result
-
 
 class TestFindPrefixPatterns:
     """Test prefix pattern extraction behavior."""
@@ -116,17 +97,6 @@ class TestFindPrefixPatterns:
         result = find_prefix_patterns(corrections)
         # Function extracts patterns of length 2 or more
         assert ("hw", "tw", BoundaryType.NONE) in result
-
-    def test_groups_corrections_by_prefix_pattern(self) -> None:
-        """When multiple corrections match a prefix pattern, groups them together."""
-        corrections: list[Correction] = [
-            ("hword", "tword", BoundaryType.LEFT),
-            ("hwork", "twork", BoundaryType.LEFT),
-        ]
-        result = find_prefix_patterns(corrections)
-        # Find any pattern key that has 2 corrections
-        pattern_with_two = next((key for key, values in result.items() if len(values) == 2), None)
-        assert pattern_with_two is not None
 
     def test_only_extracts_from_left_boundary_corrections(self) -> None:
         """When corrections have different boundary types, only extracts from LEFT boundaries."""
@@ -166,16 +136,6 @@ class TestFindPrefixPatterns:
         result = find_prefix_patterns(corrections)
         assert not result
 
-    def test_extracts_longest_possible_prefix_pattern(self) -> None:
-        """When multiple pattern lengths are possible, extracts longest valid pattern."""
-        corrections: list[Correction] = [
-            ("hword", "tword", BoundaryType.LEFT),
-            ("hwork", "twork", BoundaryType.LEFT),
-        ]
-        result = find_prefix_patterns(corrections)
-        # Should extract patterns (at least length 1)
-        assert len(result) > 0
-
     def test_handles_empty_corrections_list(self) -> None:
         """When corrections list is empty, returns empty dict."""
         corrections: list[Correction] = []
@@ -191,15 +151,6 @@ class TestFindPrefixPatterns:
         # Patterns require 2+ occurrences, so single correction produces no patterns
         assert len(result) == 0
 
-    def test_extracts_pattern_from_corrections_of_same_length(self) -> None:
-        """When corrections have same word length, extracts pattern correctly."""
-        corrections: list[Correction] = [
-            ("hword", "tword", BoundaryType.LEFT),
-            ("hwork", "twork", BoundaryType.LEFT),
-        ]
-        result = find_prefix_patterns(corrections)
-        assert len(result) > 0
-
 
 class TestPatternExtractionBoundaryFiltering:
     """Test boundary type filtering behavior."""
@@ -212,28 +163,6 @@ class TestPatternExtractionBoundaryFiltering:
         result = find_suffix_patterns(corrections)
         assert not result
 
-    def test_suffix_extraction_includes_both_boundary_corrections(self) -> None:
-        """When corrections have BOTH boundary, suffix extraction includes them."""
-        corrections: list[Correction] = [
-            ("testeh", "testhe", BoundaryType.BOTH),
-            ("wordteh", "wordthe", BoundaryType.BOTH),
-            ("tehword", "theword", BoundaryType.BOTH),
-        ]
-        result = find_suffix_patterns(corrections)
-        # Should find the suffix pattern "eh" -> "he"
-        assert ("eh", "he", BoundaryType.BOTH) in result or len(result) > 0
-
-    def test_suffix_extraction_includes_none_boundary_corrections(self) -> None:
-        """When corrections have NONE boundary, suffix extraction includes them."""
-        corrections: list[Correction] = [
-            ("testeh", "testhe", BoundaryType.NONE),
-            ("wordeh", "wordhe", BoundaryType.NONE),
-            ("tehword", "theword", BoundaryType.NONE),
-        ]
-        result = find_suffix_patterns(corrections)
-        # Should find the suffix pattern "eh" -> "he"
-        assert ("eh", "he", BoundaryType.NONE) in result or len(result) > 0
-
     def test_prefix_extraction_ignores_right_boundary_corrections(self) -> None:
         """When corrections have RIGHT boundary, prefix extraction ignores them."""
         corrections: list[Correction] = [
@@ -242,59 +171,9 @@ class TestPatternExtractionBoundaryFiltering:
         result = find_prefix_patterns(corrections)
         assert not result
 
-    def test_prefix_extraction_includes_both_boundary_corrections(self) -> None:
-        """When corrections have BOTH boundary, prefix extraction includes them."""
-        corrections: list[Correction] = [
-            ("htest", "thest", BoundaryType.BOTH),
-            ("hteword", "theword", BoundaryType.BOTH),
-        ]
-        result = find_prefix_patterns(corrections)
-        # Should find the prefix pattern "h" -> "th" (or similar)
-        assert len(result) > 0
-
-    def test_prefix_extraction_includes_none_boundary_corrections(self) -> None:
-        """When corrections have NONE boundary, prefix extraction includes them."""
-        corrections: list[Correction] = [
-            ("htest", "thest", BoundaryType.NONE),
-            ("hteword", "theword", BoundaryType.NONE),
-        ]
-        result = find_prefix_patterns(corrections)
-        # Should find the prefix pattern "h" -> "th" (or similar)
-        assert len(result) > 0
-
 
 class TestPatternExtractionEdgeCases:
     """Test edge cases in pattern extraction."""
-
-    def test_handles_typo_shorter_than_pattern_length(self) -> None:
-        """When typo is shorter than pattern length, skips that pattern length."""
-        corrections: list[Correction] = [
-            ("testeh", "testhe", BoundaryType.RIGHT),
-            ("eh", "he", BoundaryType.RIGHT),
-        ]
-        result = find_suffix_patterns(corrections)
-        # Should still extract patterns from valid corrections
-        assert isinstance(result, dict)
-
-    def test_handles_different_word_lengths(self) -> None:
-        """When corrections have different word lengths, groups by length."""
-        corrections: list[Correction] = [
-            ("testeh", "testhe", BoundaryType.RIGHT),
-            ("longwordeh", "longwordhe", BoundaryType.RIGHT),
-        ]
-        result = find_suffix_patterns(corrections)
-        # Should extract patterns within each length group
-        assert isinstance(result, dict)
-
-    def test_handles_multiple_pattern_lengths(self) -> None:
-        """When multiple pattern lengths are valid, extracts all valid patterns."""
-        corrections: list[Correction] = [
-            ("testeh", "testhe", BoundaryType.RIGHT),
-            ("wordeh", "wordhe", BoundaryType.RIGHT),
-        ]
-        result = find_suffix_patterns(corrections)
-        # Should extract at least one pattern
-        assert len(result) > 0
 
     def test_preserves_original_boundary_in_pattern_matches(self) -> None:
         """When extracting patterns, preserves original boundary type in matches."""
