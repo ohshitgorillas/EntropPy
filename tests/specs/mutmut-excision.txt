@@ -1,104 +1,289 @@
-kind: new
+kind: excision
+slug: mutmut-excision
 
 brief:
-> Add mutmut and perform mutation testing across the entire codebase. Target: mass excision of useless tests written by implementation agents.
->
-> I am 0% concerned with the coverage floor, and 100% concerned with test quality. Mirror that: fuck the coverage floor, and fuck number chasing. This is about code quality, nothing else.
+  "Add mutmut and perform mutation testing across the entire codebase. Target: mass
+  excision of useless tests written by implementation agents.
+  I am 0% concerned with the coverage floor, and 100% concerned with test quality.
+  Mirror that: fuck the coverage floor, and fuck number chasing. This is about code
+  quality, nothing else."
+  "Tests that discriminate can be kept and re-written. Excise the fucking tests that
+  violate the rules and can't discriminate"
 
-1. `zero_kill_tests` returns exactly the one test mapped to an empty set of mutant keys, at whatever position that test is supplied: `{a: set(), b: {m1}, c: {m2}}` yields `[a]`, and `{a: {m1}, b: set(), c: {m2}}` yields `[b]`.
-   kills: an implementation that reads position rather than value — returning the mapping's first key — which yields `[a]` at both cases and so cannot produce `[b]` at the second
-   bite: null stub fails at both cases (surface new). Stub: `scripts/mutation_kills.py` present, `zero_kill_tests` and `subsumed_tests` exported, each returning `[]`. The stub returns `[]` where this line requires a one-element list at each case.
-   existing: none — `grep -rn 'mutation_kills\|zero_kill\|zero-kill\|subsumed\|mutmut' tests/` returned no matches
+Batch 1 of 2. Every target below is a test whose sole assertion passes against a wrong
+implementation, or an exact duplicate of another test in the same file. Tests that
+discriminate but violate a rule (rule 3 private surfaces, rule 2 conjunctions,
+assert-in-a-loop where the loop body runs) are held for rewrite and are not here.
 
-2. Given test A mapped to {m1, m2} and test B mapped to {m1, m2}, supplied in that order, `subsumed_tests` returns exactly the one pair (B, A): the later of the two reported as covered by the earlier.
-   kills: an implementation that reports the relation in both directions when two kill sets are equal, returning (A, B) as well as (B, A), so both halves of a matched pair are cut and the behavior they jointly pin goes unpinned
-   bite: null stub fails at this input (surface new). The stub returns `[]` where this line requires a one-element list naming B and A.
-   existing: none — same grep, no matches
+1. excise tests/unit/test_word_processing.py::TestProcessWordGeneratesCorrections::test_generates_correction_with_boundary_type
+   rule: 10
+   existing: "assert len(corrections) > 0"
 
-3. Given test A mapped to an empty set, test B mapped to {m1}, test C mapped to {m1, m2} and test D mapped to {m3}, `subsumed_tests` returns exactly the one pair (B, C).
-   kills: an implementation that compares kill-set sizes instead of membership, which reports (D, C) beside (B, C) because D's set is the smaller of the two though m3 is a mutant C never kills
-   bite: null stub fails at this input (surface new). The stub returns `[]` where this line requires a one-element list naming B and C.
-   existing: none — same grep, no matches
+2. excise tests/unit/test_word_processing.py::TestProcessWordGeneratesCorrections::test_correction_typo_is_string
+   rule: 10
+   existing: "assert isinstance(typo, str)"
 
-## Public entry points
+3. excise tests/unit/test_word_processing.py::TestProcessWordGeneratesCorrections::test_correction_word_is_string
+   rule: 10
+   existing: "assert isinstance(correction_word, str)"
 
-The module is `scripts/mutation_kills.py`. `pyproject.toml:126-133` sets no
-`pythonpath` and `scripts/` holds no `__init__.py`, so the pytest table gains
-one line, `pythonpath = ["scripts"]`, and the module imports as
-`import mutation_kills`. pytest 9.1.1 is what the venv holds.
+4. excise tests/unit/test_word_processing.py::TestProcessWordFiltersSourceWords::test_includes_typo_not_in_source_words
+   rule: 10
+   existing: "assert isinstance(corrections, list)"
 
-```python
-def zero_kill_tests(kills_by_test: Mapping[str, AbstractSet[str]]) -> list[str]:
-    """Tests that kill no mutant in the corpus.
+5. excise tests/unit/test_word_processing.py::TestProcessWordFiltersValidationWords::test_includes_typo_not_in_validation_set
+   rule: 10
+   existing: "assert isinstance(corrections, list)"
 
-    Args:
-        kills_by_test: Each test node id mapped to the mutant keys it kills.
+6. excise tests/unit/test_word_processing.py::TestProcessWordAppliesFrequencyThreshold::test_filters_typo_above_frequency_threshold
+   rule: 10
+   existing: "assert isinstance(corrections, list)"
 
-    Returns:
-        The node ids whose kill set is empty, in the mapping's iteration order.
-    """
+7. excise tests/unit/test_word_processing.py::TestProcessWordAppliesFrequencyThreshold::test_includes_typo_below_frequency_threshold
+   rule: 10
+   existing: "assert isinstance(corrections, list)"
 
+8. excise tests/unit/test_word_processing.py::TestProcessWordAppliesFrequencyThreshold::test_excluded_typo_bypasses_frequency_check
+   rule: 10
+   existing: "assert mock_freq.call_count >= 0"
 
-def subsumed_tests(kills_by_test: Mapping[str, AbstractSet[str]]) -> list[tuple[str, str]]:
-    """Tests whose kill set another test's kill set already covers.
+9. excise tests/unit/test_word_processing.py::TestProcessWordAppliesExclusionPatterns::test_excluded_typo_bypasses_frequency_check_with_exact_pattern
+   rule: 10
+   existing: "assert isinstance(corrections, list)"
 
-    A test with an empty kill set is excluded, because the empty set is a
-    subset of every other set; `zero_kill_tests` reports those. Two tests with
-    equal kill sets yield at most one pair, the later supplied reported as
-    covered by the earlier.
+10. excise tests/unit/test_word_processing.py::TestProcessWordAppliesExclusionPatterns::test_excluded_typo_bypasses_frequency_check_with_wildcard_pattern
+    rule: 10
+    existing: "assert isinstance(corrections, list)"
 
-    Args:
-        kills_by_test: Each test node id mapped to the mutant keys it kills.
+11. excise tests/unit/test_word_processing.py::TestProcessWordAppliesExclusionPatterns::test_ignores_typo_word_mapping_patterns
+    rule: 10
+    existing: "assert isinstance(corrections, list)"
 
-    Returns:
-        (subsumed, subsumer) node id pairs, in the mapping's iteration order.
-    """
+12. excise tests/unit/test_word_processing.py::TestProcessWordDeterminesBoundaries::test_generates_corrections
+    rule: 10
+    existing: "assert len(corrections) > 0"
 
+13. excise tests/unit/test_word_processing.py::TestProcessWordDeterminesBoundaries::test_first_correction_typo_is_string
+    rule: 10
+    existing: "assert isinstance(typo, str)"
 
-def main(argv: Sequence[str]) -> int:
-    """Run the attribution over a mutmut corpus and print the two reports.
+14. excise tests/unit/test_word_processing.py::TestProcessWordDeterminesBoundaries::test_first_correction_word_is_string
+    rule: 10
+    existing: "assert isinstance(correction_word, str)"
 
-    Args:
-        argv: Command-line arguments after the program name.
+15. excise tests/unit/test_word_processing.py::TestProcessWordDeterminesBoundaries::test_all_corrections_are_tuples
+    rule: 10
+    existing: "assert all(isinstance(c, tuple) and len(c) == 2 for c in corrections)"
 
-    Returns:
-        A process exit status; 0 when the corpus was read and reported.
-    """
-```
+16. excise tests/unit/test_word_processing.py::TestProcessWordDeterminesBoundaries::test_all_correction_elements_are_strings
+    rule: 10
+    existing: "assert all(isinstance(typo, str) and isinstance(word, str) for typo, word in corrections)"
 
-## Algorithm and data facts
+17. excise tests/unit/test_word_processing.py::TestProcessWordReturnsDebugMessages::test_returns_debug_message_for_debug_typo
+    rule: 10
+    existing: "assert isinstance(debug_messages, list)"
 
-None applicable. `docs/ALGORITHMS.md` is the normative description of the
-generator and covers its nine pipeline stages (`docs/ALGORITHMS.md:7-509`);
-this surface is development tooling outside that pipeline and appears nowhere
-in it. No runtime input under `settings/` bears on it either: the caller
-supplies the mapping, and every value in the assertions is the caller's own.
+18. excise tests/unit/test_pattern_extraction.py::TestFindSuffixPatterns::test_extracts_longest_possible_suffix_pattern
+    rule: 12
+    existing: "assert (\"eh\", \"he\", BoundaryType.NONE) in result"
 
-## Applicable fixtures
+19. excise tests/unit/test_pattern_extraction.py::TestFindSuffixPatterns::test_extracts_pattern_from_corrections_of_same_length
+    rule: 12
+    existing: "assert (\"eh\", \"he\", BoundaryType.NONE) in result"
 
-None. The only conftest under `tests/` is `tests/integration/conftest.py`,
-whose fixtures are a loguru capture (`:16-25`) and pipeline runners
-(`:32-127`). Both functions here take a plain mapping and need neither.
+20. excise tests/unit/test_pattern_extraction.py::TestFindPrefixPatterns::test_groups_corrections_by_prefix_pattern
+    rule: 10
+    existing: "assert pattern_with_two is not None"
 
-## Changelog entry
+21. excise tests/unit/test_pattern_extraction.py::TestFindPrefixPatterns::test_extracts_longest_possible_prefix_pattern
+    rule: 10
+    existing: "assert len(result) > 0"
 
-No entry, by the owner's ruling at stage 2 approval ("no changelog"). The
-change adds development tooling and alters nothing a user of the generator
-observes.
+22. excise tests/unit/test_pattern_extraction.py::TestFindPrefixPatterns::test_extracts_pattern_from_corrections_of_same_length
+    rule: 10
+    existing: "assert len(result) > 0"
+
+23. excise tests/unit/test_pattern_extraction.py::TestPatternExtractionBoundaryFiltering::test_suffix_extraction_includes_both_boundary_corrections
+    rule: 10
+    existing: "assert (\"eh\", \"he\", BoundaryType.BOTH) in result or len(result) > 0"
+
+24. excise tests/unit/test_pattern_extraction.py::TestPatternExtractionBoundaryFiltering::test_suffix_extraction_includes_none_boundary_corrections
+    rule: 10
+    existing: "assert (\"eh\", \"he\", BoundaryType.NONE) in result or len(result) > 0"
+
+25. excise tests/unit/test_pattern_extraction.py::TestPatternExtractionBoundaryFiltering::test_prefix_extraction_includes_both_boundary_corrections
+    rule: 10
+    existing: "assert len(result) > 0"
+
+26. excise tests/unit/test_pattern_extraction.py::TestPatternExtractionBoundaryFiltering::test_prefix_extraction_includes_none_boundary_corrections
+    rule: 10
+    existing: "assert len(result) > 0"
+
+27. excise tests/unit/test_pattern_extraction.py::TestPatternExtractionEdgeCases::test_handles_typo_shorter_than_pattern_length
+    rule: 10
+    existing: "assert isinstance(result, dict)"
+
+28. excise tests/unit/test_pattern_extraction.py::TestPatternExtractionEdgeCases::test_handles_different_word_lengths
+    rule: 10
+    existing: "assert isinstance(result, dict)"
+
+29. excise tests/unit/test_pattern_extraction.py::TestPatternExtractionEdgeCases::test_handles_multiple_pattern_lengths
+    rule: 10
+    existing: "assert len(result) > 0"
+
+30. excise tests/unit/test_stages.py::TestDictionaryLoading::test_filters_validation_set_with_exclusion_patterns
+    rule: 10
+    existing: "assert result.filtered_validation_set.issubset(result.validation_set)"
+
+31. excise tests/unit/test_stages.py::TestCollisionResolution::test_produces_corrections_from_typos
+    rule: 10
+    existing: "assert len(solver_result.corrections) > 0 or len(solver_result.patterns) > 0"
+
+32. excise tests/unit/test_stages.py::TestPatternGeneralization::test_graveyard_tracks_rejected_corrections
+    rule: 10
+    existing: "assert solver_result.graveyard_size >= 0"
+
+33. excise tests/unit/test_stages.py::TestPatternGeneralization::test_corrections_produced_for_multiple_words
+    rule: 10
+    existing: "assert len(solver_result.corrections) > 0 or len(solver_result.patterns) > 0"
+
+34. excise tests/unit/test_stages.py::TestPatternGeneralization::test_patterns_can_be_generated
+    rule: 10
+    existing: "assert len(solver_result.corrections) > 0 or len(solver_result.patterns) > 0"
+
+35. excise tests/unit/test_stages.py::TestPatternGeneralization::test_solver_produces_results
+    rule: 10
+    existing: "assert len(solver_result.corrections) > 0 or len(solver_result.patterns) > 0"
+
+36. excise tests/unit/test_word_processing.py::TestProcessWordGeneratesCorrections::test_generates_correction_for_valid_typo
+    rule: 10
+    existing: "assert len(corrections) > 0"
+
+37. excise tests/unit/test_stages.py::TestTypoGeneration::test_generates_typos_from_adjacent_letters
+    rule: 10
+    existing: "assert len(result.typo_map) > 0"
+
+38. excise tests/unit/test_stages.py::TestConflictRemoval::test_solver_produces_results
+    rule: 10
+    existing: "assert len(solver_result.corrections) > 0 or len(solver_result.patterns) > 0"
+
+deferred:
+  Three assertions of a neighbouring shape stay, in files this batch sweeps. Each is a
+  weak test rather than a tautology: its assertion observes the behavior its own name
+  claims, so it discriminates against an implementation that does nothing. They go to
+  the rewrite lane the preamble names, not to an excision block.
+
+  tests/unit/test_stages.py:479 TestConflictRemoval::test_solver_handles_simple_case
+    "assert solver_result.converged" - the name claims convergence, the assertion reads
+    convergence.
+  tests/unit/test_stages.py:594 TestOutputGeneration::test_creates_output_directory
+    "assert output_dir.exists()" - the name claims the directory is created, the
+    assertion reads its existence.
+  tests/unit/test_stages.py:621 TestOutputGeneration::test_writes_yaml_files
+    "assert len(yaml_files) > 0" - the name claims yaml files are written, the assertion
+    counts them.
+
+  Target 37 is the near miss on the other side of that line: its name claims typos come
+  from adjacent letter mappings, and "len(result.typo_map) > 0" never reads adjacency.
+
+Residue:
+  Five sites are left holding nothing once the 38 targets above are gone. None is a
+  test, so none carries a rule number; each is the writer's to remove with an Edit in
+  the same pass, leaving every surviving test in both files byte-identical.
+
+  R1. delete tests/unit/test_word_processing.py:11
+      "from entroppy.utils.debug import DebugTypoMatcher"
+      Its only use in the file is line 515, inside target 17. The pre-commit ruff hook
+      excludes ^tests/, so this is not a gate failure; it is a dead import.
+
+  R2. delete tests/unit/test_word_processing.py:305-306, the class statement
+      "class TestProcessWordAppliesExclusionPatterns:" and its docstring.
+      Targets 9-11 are the class's only tests.
+
+  R3. delete tests/unit/test_word_processing.py:374-375, the class statement
+      "class TestProcessWordDeterminesBoundaries:" and its docstring.
+      Targets 12-16 are the class's only tests.
+
+  R4. delete tests/unit/test_stages.py:124-125, the class statement
+      "class TestCollisionResolution:" and its docstring.
+      Target 31 is the class's only test.
+
+  R5. delete tests/unit/test_stages.py:95-96, the class statement
+      "class TestTypoGeneration:" and its docstring.
+      Target 37 is the class's only test.
+
+  Two classes this batch empties partly are not residue and stay:
+  TestProcessWordGeneratesCorrections keeps test_returns_empty_list_when_no_valid_typos
+  after targets 1-3 and 36, and TestConflictRemoval keeps
+  test_solver_handles_simple_case after target 38.
+
+  Nothing else in either file goes dead: `pytest` in test_stages.py stays in use by
+  the surviving @pytest.mark.slow decorators, `generate_typos` and `load_dictionaries`
+  are still called by the tests that stay after target 37, and every other import in
+  test_word_processing.py is used by a test that stays.
+
+Public entry points:
+  None. An excision block removes tests and adds no surface.
+
+Algorithm facts:
+  None applicable.
+
+Applicable fixtures:
+  None. Every target is removed whole; no fixture is added, changed or orphaned.
+  tmp_path is used by targets 30-35, 37 and 38, and remains in use by the tests that
+  stay: test_stages.py:24, :47, :188, :479, :594 and :621.
+
+CHANGELOG.md:
+  No entry, by the owner's ruling at stage 2 approval of the parent plan: excision of
+  tests is not user-visible.
 
 --- spec-reviewer READY ---
 READY
-discriminates: sweep on zero_kill_tests (line 1, two mappings, two distinct expected values) and sweep on subsumed_tests (lines 2 and 3)
+discriminates: n/a - kind: excision pins nothing (docs/testing.md:41); the per-line test is the three excision conditions, not a stub reading
 
-round-2 finding, settled: the line-1 repair was made as named - the zero-kill entry now sits at a different position in each of two cases, so no positional rule produces both [a] and [b]. Finding withdrawn. Lines 2 and 3 carried byte-identical, round-2 KEEP each, and no new finding on them.
+return: round 5's one finding was the (m) block-level repair naming three surviving assertions of the excised shape, with the repair "add them as targets, or list them under a named deferred: heading". The three are now targets 36, 37 and 38, and the three sites I left to the author's call are under deferred: with a reason and a named destination each. Finding withdrawn. Re-checked (m) at block level against all three swept files: every remaining bare existence or type assertion in tests/unit/test_word_processing.py, tests/unit/test_pattern_extraction.py and tests/unit/test_stages.py is either a target or one of the three deferred sites.
 
-1  KEEP  {a: set(), b: {m1}, c: {m2}} -> [a] and {a: {m1}, b: set(), c: {m2}} -> [b] from zero_kill_tests; the first-key implementation yields [a] at both and fails it at the second case; null stub (module present, both functions returning []) fails at both cases
-2  KEEP  {A: {m1,m2}, B: {m1,m2}} supplied in that order -> subsumed_tests returns exactly [(B, A)]; the both-directions implementation returns [(A, B), (B, A)] and fails it at that input; null stub returning [] fails at the same input   carried
-3  KEEP  {A: set(), B: {m1}, C: {m1,m2}, D: {m3}} -> subsumed_tests returns exactly [(B, C)]; the size-comparing implementation returns (D, C) beside (B, C) and fails it at that input; null stub returning [] fails at the same input   carried
+1  KEEP  tests/unit/test_word_processing.py:37 - changed, rule 12 -> rule 10. Rule 10 fits the same quoted assertion: "len(corrections) > 0" is a length existence check, and the name claims a boundary type the assertion never reads. Rule 12 correctly gave way, since its survivor is now target 36.
+2  KEEP  carried
+3  KEEP  carried
+4  KEEP  carried
+5  KEEP  carried
+6  KEEP  carried
+7  KEEP  carried
+8  KEEP  carried
+9  KEEP  carried
+10 KEEP  carried
+11 KEEP  carried
+12 KEEP  tests/unit/test_word_processing.py:377 - changed, rule 12 -> rule 10. Same length existence check under a name claiming boundary determination; survivor is now target 36.
+13 KEEP  carried
+14 KEEP  carried
+15 KEEP  carried
+16 KEEP  carried
+17 KEEP  carried
+18 KEEP  carried
+19 KEEP  carried
+20 KEEP  carried
+21 KEEP  carried
+22 KEEP  carried
+23 KEEP  carried
+24 KEEP  carried
+25 KEEP  carried
+26 KEEP  carried
+27 KEEP  carried
+28 KEEP  carried
+29 KEEP  carried
+30 KEEP  carried
+31 KEEP  carried
+32 KEEP  carried
+33 KEEP  carried
+34 KEEP  carried
+35 KEEP  tests/unit/test_stages.py:419 - changed, rule 12 -> rule 10. "> 0 or > 0" over two collections is an existence check on its own ground; its rule 12 survivor is now target 38.
+36 KEEP  tests/unit/test_word_processing.py:17, sole assert at :35 - rule 10 fits: "len(corrections) > 0" is a length existence check, green from the day process_word returns any non-empty list.
+37 KEEP  tests/unit/test_stages.py:98, sole assert at :121 - rule 10 fits: "len(result.typo_map) > 0" is a length existence check and never reads an adjacency the test's own name claims.
+38 KEEP  tests/unit/test_stages.py:535, sole assert at :587 - rule 10 fits: same existence disjunction as targets 31, 33, 34 and 35, in a class of its own.
 
-null stub: scripts/mutation_kills.py present, zero_kill_tests and subsumed_tests exported, both returning [].
-  satisfies: none   fails: 1, 2, 3
-hard-coded stub: position only, never membership - zero_kill_tests returns [first key], subsumed_tests returns [(second supplied, first supplied)]; line 1 now defeats every positional rule (first key gives [a] twice, index-1 gives [b] twice), and swapping the subsumed rule to [(second, third)] only moves the single hit from line 2 to line 3.
-  satisfies: 2   fails: 1, 3
-
-survives: 3
+null stub: feature absent - no target of this block is a behavior to produce, so the stub has nothing to satisfy or fail.
+  satisfies: none   fails: none
+hard-coded stub: returns the named values for the named inputs - an excision block names no expected value, so the stub has nothing to return.
+  satisfies: none   fails: none
+survives: 38
