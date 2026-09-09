@@ -227,8 +227,8 @@ lane_check() {   # lane_check <tree> spec|impl
   return 1
 }
 
-commit_tree() {   # commit_tree <tree> <message>
-  local tree=$1 msg=$2
+commit_tree() {   # commit_tree <tree> <message> [no-verify]
+  local tree=$1 msg=$2 verify=${3:-verify}
   # "is there anything here" asks dirty_files, not `status`, so the venv link
   # does not count as work. It asks about uncommitted work only: on a re-run
   # the last run's commits are already in, and `git commit` with nothing
@@ -244,7 +244,22 @@ commit_tree() {   # commit_tree <tree> <message>
   git -C "$tree" add -A -- . ':(exclude)venv'
   # pre-commit runs the full gate set here, from inside the worktree; the
   # PYTHONPATH is what points it at this tree's code rather than the main one.
-  in_tree "$tree" git commit -m "$msg"
+  #
+  # The red commit on the spec branch is the one exception, and it is the
+  # owner's ruling of 2026-09-08. A `kind: new` red run holds tests that fail
+  # by definition — that failure IS the bite proof, docs/testing.md rule 8 —
+  # so gating that commit on a green suite is a contradiction no `kind: new`
+  # spec can satisfy, and every one of them died here before this. The
+  # exemption is scoped to that single commit: nothing reaches dev on it,
+  # because do_merge step 5 still runs `pre-commit run --all-files` over the
+  # combined tree and a red gate there stops the merge. Note for the record
+  # that .claude/hooks/metered_rules.py cannot see this call — it inspects the
+  # commands an agent types, and this one is the script's own.
+  if [ "$verify" = no-verify ]; then
+    in_tree "$tree" git commit --no-verify -m "$msg"
+  else
+    in_tree "$tree" git commit -m "$msg"
+  fi
 }
 
 # The spec and red commits are found by their subjects, latest first: a
@@ -528,7 +543,7 @@ do_red() {
   fi
 
   lane_check "$SPEC_DIR" spec || die "the spec tree writes tests/ only."
-  commit_tree "$SPEC_DIR" "$RED_MSG"
+  commit_tree "$SPEC_DIR" "$RED_MSG" no-verify
 
   if [ "$DRY" = 1 ]; then
     echo "  would run the test files the red commit adds or changes and save the output to $RED_FILE"
