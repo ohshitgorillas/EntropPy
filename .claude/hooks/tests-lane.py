@@ -29,6 +29,14 @@ Allowed: every read-only command naming `tests/` (`pytest`, `cat`, `sed -n`,
 `git add`, `git commit` and the other subcommands that never write the working
 tree, so committing a test file stays possible for every hand.
 
+That last allowance is per segment, not per command. A `git commit` line does
+not certify a second command written beneath it: the command is cut on every
+separator the shell cuts on, a newline among them, and each piece is judged on
+its own. A newline inside the commit message is not one of those separators —
+it is data, the shell ends no command there — so a multi-line message stays a
+single segment and stays allowed, which is what keeps the promise above from
+narrowing to a message's first line.
+
 The path and command-shape helpers live in `lane_paths.py`, which
 `reviews-lane.py` also loads; this hook owns none of them. In HQPTuner they
 live here and `reviews-lane.py` imports them from this file, which is the one
@@ -134,9 +142,12 @@ def _segment_ok(segment: str, free, lane) -> bool:
 def _bash_verdict(command: str, free, lane) -> str | None:
     if not BASH_TESTS.search(command) or free.is_free_bash(command):
         return None
-    command = lane._strip_heredocs(command)
-    segments = [s for s in lane._SEGMENT.split(command) if s]
-    return None if all(_segment_ok(s, free, lane) for s in segments) else _BASH
+    segments = free._segments(command)
+    if segments is None:
+        # A command naming tests/ whose quotes never close cannot be read, and
+        # an unreadable command is refused rather than waved through.
+        return _BASH
+    return None if all(_segment_ok(o, free, lane) for _m, o in segments) else _BASH
 
 
 def verdict(name: str, tool_input: dict, payload: dict, free=None, lane=None) -> str | None:
@@ -219,6 +230,16 @@ def self_test() -> int:
                 allowed(bash("git checkout abc1234 -- tests/t.py")),
                 allowed(bash("git commit -m msg -- tests/t.py")),
                 denied(bash("echo x > tests/t.py")),
+            )
+        ),
+        "4 a newline joins a second command; one inside the message does not": all(
+            (
+                denied(bash("git commit -m \"it's here\"\nsed -i 's/a/b/' tests/t.py")),
+                denied(bash("git commit -m \"it's here\"\necho x > tests/t.py")),
+                allowed(bash("git commit -m \"it's here\"\ncat tests/t.py")),
+                allowed(bash('git commit -m "note\nsed -i \'s/a/b/\' tests/t.py"')),
+                allowed(bash('git commit -m "note\necho x > tests/t.py"')),
+                allowed(bash('git commit -m "fix\n\ntests/t.py updated"')),
             )
         ),
     }

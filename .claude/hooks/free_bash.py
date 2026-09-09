@@ -127,18 +127,11 @@ def _load(name):
 # md-by-tool.py reaches it through this module.
 _shell = _load("shell_mask")
 _mask_all = _shell._mask_all
+_split = _shell._split
+_mask_single = _shell._mask_single
+_strip_heredocs = _shell._strip_heredocs
+_segments = _shell._segments
 _mask = _shell._mask
-
-
-def _split(masked, orig, pattern):
-    """Split orig at the positions where pattern matches in masked (same length).
-    Returns a list of (masked_part, orig_part)."""
-    parts, last = [], 0
-    for m in re.finditer(pattern, masked):
-        parts.append((masked[last:m.start()], orig[last:m.start()]))
-        last = m.end()
-    parts.append((masked[last:], orig[last:]))
-    return parts
 
 
 def _read_word(s, i):

@@ -21,14 +21,28 @@ length-ratchet allowance (scripts/gates/check_file_length.py) and the ratchet
 does not rise. why_metered() moved here with the table for the same reason, and
 because the two answers belong to one question.
 """
+import importlib.util
 import os
 import re
 import shlex
 
-# the same splitter read-volume.py uses on a command's segments; a rule that
-# read a command differently from the file that calls it would be a second
-# parser to keep in step
-SEGMENT = re.compile(r"&&|\|\||;|\|")
+HOOK_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_hook(filename, name):
+    """A sibling hook module, imported by path."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HOOK_DIR, filename))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# The segmenter read-volume.py uses on a command's segments, and the one
+# free_bash.py charges by; a rule that read a command differently from the file
+# that calls it would be a second parser to keep in step. It cuts the masked
+# view, so a separator inside a quoted argument is data and a heredoc body is
+# never read as a command.
+_shell = _load_hook("shell_mask.py", "shell_mask")
 
 INTERPRETERS = {"bash", "sh", "zsh"}
 
@@ -45,12 +59,11 @@ def _gate_bypass(command):
     """True when some segment of `command` commits around the pre-commit gate.
 
     Read at the segment head or directly after an interpreter, so a `git` that
-    appears mid-segment — inside a quoted argument, say, which SEGMENT splits
-    through because it is not quote-aware — does not match. `SKIP=` counts as
-    a leading assignment on the same segment, which is how the env var reaches
-    the hook framework at all.
+    appears mid-segment does not match. `SKIP=` counts as a leading assignment
+    on the same segment, which is how the env var reaches the hook framework at
+    all.
     """
-    for segment in SEGMENT.split(command or ""):
+    for _masked, segment in _shell._segments(command or "") or []:
         try:
             tokens = shlex.split(segment, comments=False, posix=True)
         except ValueError:

@@ -58,6 +58,10 @@ def _load_hook(filename, name):
 
 
 budget = _load_hook("change-budget.py", "change_budget")
+# The same segmenter metered_rules.py reads and free_bash.py charges by: it cuts
+# the masked view, so a `;` inside a quoted commit message is data and a path
+# named only in a heredoc body is prose rather than an invented read.
+_shell = _load_hook("shell_mask.py", "shell_mask")
 rules = _load_hook("metered_rules.py", "metered_rules")
 
 # ---- path extraction --------------------------------------------------------
@@ -84,7 +88,7 @@ def _bash_paths(command, cwd):
     missed path costs a silent advisory; an invented one costs a wrong nag.
     """
     found = []
-    for segment in re.split(r"&&|\|\||;|\|", command or ""):
+    for _masked, segment in _shell._segments(command or "") or []:
         try:
             tokens = shlex.split(segment, comments=False, posix=True)
         except ValueError:

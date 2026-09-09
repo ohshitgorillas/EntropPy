@@ -2,10 +2,14 @@
 """Path and command-shape helpers shared by the lane hooks.
 
 A lane hook answers "is this write inside the one directory this caller owns?",
-and every one of them needs the same four things first: which checkout a path
-belongs to, the path relative to that checkout, a command split into pipeline
-segments, and a command with its heredoc bodies removed. `reviews-lane.py` and
+and every one of them needs the same two things first: which checkout a path
+belongs to, and the path relative to that checkout. `reviews-lane.py` and
 `tests-lane.py` both load them.
+
+Splitting a command into segments and dropping its heredoc bodies used to live
+here too, in a copy that read raw text. Both now come from `shell_mask.py`,
+through `free_bash.py`, which is the only place that reads quotes, escapes and
+heredoc terminators the way the shell does.
 
 In HQPTuner these live in `tests-lane.py`, which `reviews-lane.py` imports.
 Splitting them out is what let `reviews-lane.py` land first, before the
@@ -19,12 +23,7 @@ The definitions are HQPTuner's, verbatim.
 from __future__ import annotations
 
 import os
-import re
 
-#: a pipeline separator, for splitting a command into stages
-_SEGMENT = re.compile(r"\s*(?:&&|\|\||;|\|)\s*")
-#: the opening of a heredoc, capturing its terminator
-_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1")
 #: git subcommands that never write the working tree
 GIT_NO_WORKTREE = {"commit", "add", "log", "show", "diff", "status", "blame"}
 
@@ -60,20 +59,3 @@ def _split_root(target: str, cwd: str) -> tuple[str | None, str | None]:
     if root is None:
         return None, None
     return root, os.path.relpath(resolved, root)
-
-
-def _strip_heredocs(command: str) -> str:
-    """Drop heredoc bodies: a commit message that mentions a lane is prose, not a path."""
-    lines = command.split("\n")
-    out: list[str] = []
-    terminator: str | None = None
-    for line in lines:
-        if terminator is not None:
-            if line.strip() == terminator:
-                terminator = None
-            continue
-        out.append(line)
-        m = _HEREDOC.search(line)
-        if m:
-            terminator = m.group(2)
-    return "\n".join(out)
