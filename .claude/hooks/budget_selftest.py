@@ -207,6 +207,15 @@ ALLOWLIST_CASES = [
     # a newline joins two commands; the second is not the first's argument
     ("cd /Users/atom/entroppy\nwc -l CLAUDE.md", True),
     ("cd /Users/atom/entroppy\nsudo ls", False, "sudo"),
+    # a newline inside a balanced quoted span is data, so the whole of each of
+    # these is one `cd` with one argument and nothing else runs
+    ('cd "/tmp/x\nsed -n \'1,5p\' x"', True),
+    ('cd "/tmp/x\nwc -l CLAUDE.md"', True),
+    ('cd "/tmp/x\nrm -rf /tmp/y"', True),
+    # ... except a substitution, which is banned inside quotes as much as out
+    ('cd "/tmp/x\necho hi $(ls)"', False, "$("),
+    # and the same text outside the quotes is a second command again
+    ("cd /tmp/x\nrm -rf /tmp/y", False, "rm"),
     ("grep -n x f\nrm -rf /", False, "rm"),
     ("grep -rn version \\\n  pyproject.toml", True),
     # make: -C takes a directory, which is not a target

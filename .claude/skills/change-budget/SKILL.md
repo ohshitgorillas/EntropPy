@@ -23,7 +23,7 @@ Scan every Bash string before sending it:
 
 - `awk` is not on the list; any pipeline containing it meters. Use `cut`, `column` or `grep -o`.
 - Every command substitution meters except `$(pwd)` and `$(git rev-parse --show-toplevel)`. `diff <(head f1) <(head f2)` is three charges. Quotes do not spend one: `grep "$(cat f)"` and ``grep '`id`'`` cost what the bare forms cost, because the shell runs them either way, and a read whose quoted argument is literally `--output` meters with them.
-- A multi-line command is judged line by line, as an `&&` chain is. `cd <dir>` on one line and a read on the next is free; a mutator on any later line meters the command, and a backslash-continued line is one command, not two.
+- A multi-line command is judged line by line, as an `&&` chain is. `cd <dir>` on one line and a read on the next is free; a mutator on any later line meters the command, and a backslash-continued line is one command, not two. A newline *inside* a quoted argument is not a line break for this purpose: `cd "/tmp/x⏎rm -rf y"` is one `cd` with one argument and stays free, because the shell runs no `rm` there, and a multi-line commit message is one command rather than a first line plus whatever its body happens to say.
 - A heredoc body whose terminator is quoted (`<<'EOF'`) is prose: it does not change the charge on the command that opens it, so an apostrophe or a backtick in a commit message costs nothing on its own. An unquoted `<<EOF` body is scanned like any other text, because the shell expands it.
 - `sed` is free only in no-autoprint mode: `sed -n '10,20p'` free, `sed -E 's/…/…/'` meters.
 - Shell loops (`for … do … done`, `until …`) are never parsed and always meter. Use `diff -r -q` or an `&&` chain.

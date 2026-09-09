@@ -142,9 +142,12 @@ def _bash_verdict(command: str, agent: str, free, lane) -> str | None:
         return _REVIEWER_READ if BASH_REVIEWS.search(command) else None
     if not BASH_REVIEWS.search(command) or free.is_free_bash(command):
         return None
-    command = lane._strip_heredocs(command)
-    segments = [s for s in lane._SEGMENT.split(command) if s]
-    return None if all(_segment_ok(s, free, lane) for s in segments) else _BASH
+    segments = free._segments(command)
+    if segments is None:
+        # A command naming state/reviews/ whose quotes never close cannot be
+        # read, and an unreadable command is refused rather than waved through.
+        return _BASH
+    return None if all(_segment_ok(o, free, lane) for _m, o in segments) else _BASH
 
 
 def verdict(name: str, tool_input: dict, payload: dict, free=None, lane=None) -> str | None:

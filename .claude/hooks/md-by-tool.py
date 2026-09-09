@@ -24,6 +24,13 @@ segments that follow, last binding before the use winning, as the shell does.
 A command naming no markdown path anywhere passes here and is walked no
 further.
 
+"Naming a `.md`" is read off the segment as the shell would expand it: a
+single-quoted span is blanked, because nothing inside one is expanded and a
+copy written there never runs, while a double-quoted span is kept, because the
+shell runs `"$(cp a docs/x.md)"` as readily as the bare form. The masked view
+blanks both kinds and so cannot tell them apart; it is still what redirects,
+heads and segments are read from.
+
 Then per segment: an output redirect onto a `.md`, or onto a target still
 holding a `$`, is refused. A segment naming no `.md` passes. `git`, `rm`,
 `make` and `pre-commit` pass by head command, as do the gates themselves —
@@ -85,51 +92,6 @@ def _load(name: str):
 
 _free = _load("free_bash")
 _lane = _load("lane_paths")
-
-
-def _mask_line(line: str, quote: str | None) -> tuple[str, str | None]:
-    """Mask one line's quoted spans, carrying the quote state in and out.
-
-    free_bash._mask masks a whole string and gives up on an unbalanced quote.
-    Stripping heredocs needs the state line by line instead, so that a body's
-    apostrophe never unbalances the command text around it.
-    """
-    out = []
-    for char in line:
-        if quote:
-            out.append(char if char == quote else "x")
-            if char == quote:
-                quote = None
-        elif char in ("'", '"'):
-            quote = char
-            out.append(char)
-        else:
-            out.append(char)
-    return "".join(out), quote
-
-
-def _strip_heredocs(command: str) -> str:
-    """Drop heredoc bodies: a commit message naming a path is prose, not a path.
-
-    The opener is sought in the line's masked form, so a `<<EOF` inside quotes
-    opens nothing; the terminator's text is read from the original at the same
-    offsets, because the masked form of `<<'EOF'` hands back `xxx`, which no
-    line ever equals and which would swallow the rest of the command.
-    """
-    out: list[str] = []
-    terminator: str | None = None
-    quote: str | None = None
-    for line in command.split("\n"):
-        if terminator is not None:
-            if line.strip() == terminator:
-                terminator = None
-            continue
-        out.append(line)
-        masked, quote = _mask_line(line, quote)
-        found = _lane._HEREDOC.search(masked)
-        if found:
-            terminator = line[found.start(2):found.end(2)]
-    return "\n".join(out)
 
 
 def _join_continuations(command: str) -> str:
@@ -238,9 +200,23 @@ def _copies_outside(masked_seg: str, segment: str, cwd: str) -> bool:
     return root is None
 
 
+def _live(segment: str) -> str:
+    """The segment as the shell would expand it: single-quoted spans blanked.
+
+    The masked view blanks every quoted span, so a `.md` or a `$(` inside
+    double quotes disappears from it although the shell acts on both. This
+    view keeps them and drops only what single quotes make literal, and it is
+    what the scope test and the substitution ban below read. An unbalanced
+    quote leaves the segment as it stands, which shows more and so refuses
+    more.
+    """
+    return _free._mask_single(segment) or segment
+
+
 def _names_md(masked_seg: str, segment: str) -> bool:
-    """Whether a markdown path is named in the open, or is a redirect target."""
-    if MD_PATH.search(masked_seg):
+    """Whether a markdown path is named where the shell would act on it, or is
+    a redirect target."""
+    if MD_PATH.search(_live(segment)):
         return True
     return any(MD_PATH.search(t) for t in _redirect_targets(masked_seg, segment))
 
@@ -250,20 +226,21 @@ def _writes_md(masked_seg: str, segment: str, cwd: str) -> bool:
     targets = _redirect_targets(masked_seg, segment)
     if any(MD_PATH.search(t) or "$" in t for t in targets):
         return True
-    if not MD_PATH.search(masked_seg):
+    live = _live(segment)
+    if not MD_PATH.search(live):
         return False
     if _exempt(masked_seg, segment):
         return False
     if _copies_outside(masked_seg, segment, cwd):
         return False
-    if any(banned in masked_seg for banned in _free.BANNED_SUBSTR):
+    if any(banned in live for banned in _free.BANNED_SUBSTR):
         return True
     return not _free._seg_ok(masked_seg, segment)
 
 
 def _walk(cmd: str, cwd: str) -> str | None:
     """The verdict proper, with every parse failure biased to refusal."""
-    body = _join_continuations(_strip_heredocs(cmd))
+    body = _join_continuations(_free._strip_heredocs(cmd))
     body = _free.SAFE_SUBST.sub("/SAFESUBST", body)
     masked = _free._mask(body)
     if masked is None:
@@ -331,6 +308,14 @@ def self_test() -> int:
         "git show HEAD:x > docs/y.md",
         # residual: a read, refused by free_bash's redirect rule, not by ours
         "wc -l CLAUDE.md > /tmp/out.txt",
+        # spec lane-misfires, the refusing half of each behavior
+        # a substitution the shell runs: double quotes do not spend it
+        'echo hi "$(cp scratch.md docs/plan.md)"',
+        'echo hi "$(printf y > docs/new.md)"',
+        # a backslash-escaped quote closes nothing, so this `<<EOF` opens no
+        # heredoc and the line beneath it is still a command
+        'echo "a \\" <<EOF b"\ncp scratch.md docs/plan.md',
+        'echo "a \\" <<EOF b"\nprintf y > docs/new.md',
     ]
     allow = [
         "sed -n '10,20p' docs/architecture.md",
@@ -350,6 +335,17 @@ def self_test() -> int:
         "git commit -q -F - <<'MSG'\nInfra: CLAUDE.md's docs/testing.md line\nMSG",
         "cd /repo\necho \"=== CLAUDE.md ===\"; wc -l CLAUDE.md\n"
         "sed -n '14,16p' .gitignore | cat -A | sed 's/x//'",
+        # spec lane-misfires, the allowing half of each behavior
+        # single quotes: the shell expands nothing inside them, so this copy
+        # never runs and there is no gate for it to skip
+        "echo hi '$(cp scratch.md docs/plan.md)'",
+        # a substitution naming no markdown file
+        'echo hi "$(ls /tmp)"',
+        # a real heredoc body is prose, whatever its terminator's quoting: the
+        # shell expands an unquoted body but runs no command in it
+        "cat <<EOF\ncp scratch.md docs/plan.md\nEOF",
+        # the escaped-quote first line again, over a second line that reads
+        'echo "a \\" <<EOF b"\nwc -l CLAUDE.md',
     ]
     bad = [c for c in deny if verdict(c, ROOT) is None]
     bad += [c for c in allow if verdict(c, ROOT) is not None]
